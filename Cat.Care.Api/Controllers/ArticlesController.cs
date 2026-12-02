@@ -8,6 +8,7 @@ using CatCare.Core.Entities;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
+using Cat.Care.Api.Validation;
 
 
 namespace Cat.Care.Api.Controllers;
@@ -26,7 +27,8 @@ public class ArticlesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetPublishedArticles(
         int page = 1,
-        int pageSize = 10)
+        int pageSize = 10,
+        string? category = null)
     {
         if (page < 1 || pageSize < 1 || pageSize > 50)
         {
@@ -41,6 +43,9 @@ public class ArticlesController : ControllerBase
             .Where(article =>
                 article.Status == ArticleStatus.Published &&
                 article.PublishedRevisionId != null);
+
+        if (!string.IsNullOrWhiteSpace(category))
+            query = query.Where(article => article.Category.Slug == category);
 
         var totalCount = await query.CountAsync();
 
@@ -94,12 +99,18 @@ public class ArticlesController : ControllerBase
     {
         var categories = await _context.ArticleCategories
             .AsNoTracking()
-            .OrderBy(category => category.Name)
+            .OrderBy(category => category.Slug == "nutrition-feeding" ? 0
+                : category.Slug == "health-veterinary-care" ? 1
+                : category.Slug == "behaviour-enrichment" ? 2
+                : category.Slug == "adoption-rescue" ? 3
+                : category.Slug == "grooming-daily-care" ? 4
+                : category.Slug == "indian-climate-environment" ? 5 : 6)
             .Select(category => new
             {
                 category.CategoryId,
                 category.Name,
-                category.Slug
+                category.Slug,
+                category.Description
             })
             .ToListAsync();
 
@@ -112,6 +123,8 @@ public class ArticlesController : ControllerBase
     public async Task<IActionResult> CreateArticle(
         CreateArticleRequest request)
     {
+        if (!ArticleContentValidator.TryValidate(request.ContentJson, request.ContentMarkdown, out var contentError))
+            return BadRequest(new { message = contentError });
         // 1. Get the authenticated user's ID.
         var authorId = User.FindFirstValue(
             ClaimTypes.NameIdentifier);
@@ -174,7 +187,8 @@ public class ArticlesController : ControllerBase
                 RevisionNumber = 1,
                 Title = request.Title.Trim(),
                 Summary = request.Summary.Trim(),
-                ContentMarkdown = request.ContentMarkdown,
+                ContentMarkdown = request.ContentMarkdown ?? string.Empty,
+                ContentJson = request.ContentJson,
                 Status = ArticleRevisionStatus.Draft,
                 CreatedAt = DateTime.UtcNow
             };
@@ -411,6 +425,11 @@ public class ArticlesController : ControllerBase
                     .Select(r => r.ContentMarkdown)
                     .FirstOrDefault()!,
 
+                ContentJson = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.ContentJson)
+                    .FirstOrDefault(),
+
                 FeaturedImagePath = _context.ArticleRevisions
                     .Where(r => r.RevisionId == a.PublishedRevisionId)
                     .Select(r => r.FeaturedImagePath)
@@ -500,6 +519,7 @@ public class ArticlesController : ControllerBase
             Title = sourceRevision.Title,
             Summary = sourceRevision.Summary,
             ContentMarkdown = sourceRevision.ContentMarkdown,
+            ContentJson = sourceRevision.ContentJson,
             FeaturedImagePath = sourceRevision.FeaturedImagePath,
             Status = ArticleRevisionStatus.Draft,
             CreatedAt = DateTime.UtcNow
@@ -531,6 +551,8 @@ public class ArticlesController : ControllerBase
         int revisionId,
         UpdateArticleRevisionRequest request)
     {
+        if (!ArticleContentValidator.TryValidate(request.ContentJson, request.ContentMarkdown, out var contentError))
+            return BadRequest(new { message = contentError });
         var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
@@ -560,7 +582,13 @@ public class ArticlesController : ControllerBase
 
         revision.Title = request.Title;
         revision.Summary = request.Summary;
-        revision.ContentMarkdown = request.ContentMarkdown;
+        if (request.ContentJson is not null)
+            revision.ContentJson = request.ContentJson;
+        else
+        {
+            revision.ContentMarkdown = request.ContentMarkdown ?? string.Empty;
+            revision.ContentJson = null;
+        }
         revision.FeaturedImagePath = request.FeaturedImagePath;
 
         await _context.SaveChangesAsync();
@@ -598,6 +626,7 @@ public class ArticlesController : ControllerBase
                 Title = r.Title,
                 Summary = r.Summary,
                 ContentMarkdown = r.ContentMarkdown,
+                ContentJson = r.ContentJson,
                 FeaturedImagePath = r.FeaturedImagePath,
                 Status = r.Status.ToString(),
                 CreatedAt = r.CreatedAt

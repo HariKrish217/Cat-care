@@ -71,6 +71,7 @@ public class AdminReviewsController : ControllerBase
                 item.Title,
                 item.Summary,
                 item.ContentMarkdown,
+                item.ContentJson,
                 item.FeaturedImagePath,
                 Status = item.Status.ToString(),
                 item.SubmittedAt,

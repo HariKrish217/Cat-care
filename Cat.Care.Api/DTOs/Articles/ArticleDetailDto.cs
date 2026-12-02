@@ -11,6 +11,8 @@ public class ArticleDetailDto
 
     public string ContentMarkdown { get; set; } = string.Empty;
 
+    public string? ContentJson { get; set; }
+
     public string Slug { get; set; } = string.Empty;
 
     public string? FeaturedImagePath { get; set; }

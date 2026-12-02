@@ -101,6 +101,10 @@ public class ApplicationDbContext
                 .HasMaxLength(500)
                 .IsRequired();
 
+            entity.Property(r => r.ContentJson)
+                .HasColumnType("nvarchar(max)")
+                .IsRequired(false);
+
             entity.Property(r => r.Status)
                 .HasConversion<string>();
 

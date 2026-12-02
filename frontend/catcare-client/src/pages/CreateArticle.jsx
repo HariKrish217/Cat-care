@@ -1,7 +1,7 @@
 ﻿
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import MarkdownEditor from "../components/MarkdownEditor";
+import RichTextEditor from "../components/LazyRichTextEditor";
 import { apiFetch, jsonBody } from "../api";
 
 export default function CreateArticle() {
@@ -13,7 +13,7 @@ export default function CreateArticle() {
         title: "",
         summary: "",
         categoryId: "",
-        contentMarkdown: ""
+        contentJson: ""
     });
 
     const [loadingCategories, setLoadingCategories] = useState(true);
@@ -67,7 +67,7 @@ export default function CreateArticle() {
     }
 
     return (
-        <div className="max-w-4xl mx-auto p-6">
+        <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:p-6">
 
             <div className="mb-8">
                 <h1 className="text-3xl font-bold">
@@ -81,7 +81,7 @@ export default function CreateArticle() {
 
             <form
                 onSubmit={handleSubmit}
-                className="bg-white shadow rounded-lg p-6 space-y-6"
+                className="space-y-6 rounded-lg bg-white p-4 shadow sm:p-6"
             >
 
                 <div>
@@ -152,22 +152,21 @@ export default function CreateArticle() {
 
                 <div>
                     <label className="block font-medium mb-2">
-                        Article Content (Markdown)
+                        Article Content
                     </label>
 
-                    <MarkdownEditor
-                        value={formData.contentMarkdown}
+                    <RichTextEditor
+                        contentJson={formData.contentJson}
                         onChange={(value) =>
                             setFormData(previous => ({
                                 ...previous,
-                                contentMarkdown: value
+                                contentJson: value
                             }))
                         }
                     />
 
                     <p className="text-gray-500 text-sm mt-2">
-                        You can use Markdown syntax for headings, lists,
-                        links and emphasis.
+                        Share clear, practical experiences. Avoid presenting personal experiences as universal veterinary advice.
                     </p>
                 </div>
 
@@ -182,7 +181,7 @@ export default function CreateArticle() {
                     <button
                         type="button"
                         onClick={() => navigate("/author")}
-                        className="px-5 py-2 border rounded-lg"
+                        className="min-h-11 border px-5 py-2"
                         disabled={saving}
                     >
                         Cancel
@@ -191,8 +190,8 @@ export default function CreateArticle() {
                     <button
                         type="submit"
                         disabled={saving || loadingCategories || categories.length === 0}
-                        className="px-5 py-2 bg-blue-600 text-white rounded-lg
-                            hover:bg-blue-700 disabled:opacity-50"
+                        className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2 text-white
+                            hover:bg-emerald-800 disabled:opacity-50"
                     >
                         {saving ? "Saving..." : "Save Draft"}
                     </button>

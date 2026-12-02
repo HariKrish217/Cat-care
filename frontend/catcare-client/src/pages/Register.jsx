@@ -59,12 +59,14 @@ function Register() {
     }
 
     return (
-        <main className="mx-auto max-w-md px-5 py-12">
+        <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">
             <h1 className="mb-2 text-3xl font-bold">Create your CatCare account</h1>
             <p className="text-slate-600">Join our cat-care community.</p>
 
-            <form onSubmit={handleSubmit} className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-xl border bg-white p-4 shadow-sm sm:p-6">
+                <label className="block font-medium" htmlFor="register-name">Display name
                 <input
+                    id="register-name"
                     type="text"
                     name="displayName"
                     placeholder="Display name"
@@ -73,8 +75,11 @@ function Register() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
+                <label className="block font-medium" htmlFor="register-email">Email address
                 <input
+                    id="register-email"
                     type="email"
                     name="email"
                     placeholder="Email address"
@@ -83,8 +88,11 @@ function Register() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
+                <label className="block font-medium" htmlFor="register-password">Password
                 <input
+                    id="register-password"
                     type="password"
                     name="password"
                     placeholder="Password"
@@ -94,8 +102,11 @@ function Register() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
+                <label className="block font-medium" htmlFor="register-confirm-password">Confirm password
                 <input
+                    id="register-confirm-password"
                     type="password"
                     name="confirmPassword"
                     placeholder="Confirm password"
@@ -104,6 +115,7 @@ function Register() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
                 <button type="submit" disabled={loading}>
                     {loading ? "Creating account..." : "Register"}

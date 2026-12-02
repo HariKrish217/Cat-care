@@ -16,6 +16,8 @@ public class ArticleRevision
 
     public string ContentMarkdown { get; set; } = string.Empty;
 
+    public string? ContentJson { get; set; }
+
     public string? FeaturedImagePath { get; set; }
 
     public ArticleRevisionStatus Status { get; set; }

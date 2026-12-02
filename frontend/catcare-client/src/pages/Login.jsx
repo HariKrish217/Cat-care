@@ -46,19 +46,21 @@ function Login() {
     }
 
     if (authLoading) {
-        return <main className="mx-auto max-w-md p-8">Checking authentication…</main>;
+        return <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">Checking authentication…</main>;
     }
 
     if (user) {
-        return <main className="mx-auto max-w-md p-8">You are already logged in.</main>;
+        return <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">You are already logged in.</main>;
     }
 
     return (
-        <main className="mx-auto max-w-md px-5 py-12">
+        <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">
             <h1 className="mb-2 text-3xl font-bold">Welcome back</h1>
 
-            <form onSubmit={handleSubmit} className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
+            <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-xl border bg-white p-4 shadow-sm sm:p-6">
+                <label className="block font-medium" htmlFor="login-email">Email
                 <input
+                    id="login-email"
                     type="email"
                     name="email"
                     placeholder="Email"
@@ -67,8 +69,11 @@ function Login() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
+                <label className="block font-medium" htmlFor="login-password">Password
                 <input
+                    id="login-password"
                     type="password"
                     name="password"
                     placeholder="Password"
@@ -77,9 +82,10 @@ function Login() {
                     required
                     className="w-full rounded-lg border p-3"
                 />
+                </label>
 
-                <label>
-                    <input
+                <label className="flex min-h-11 items-center gap-3">
+                    <input className="size-5" type="checkbox"
                         type="checkbox"
                         name="rememberMe"
                         checked={formData.rememberMe}

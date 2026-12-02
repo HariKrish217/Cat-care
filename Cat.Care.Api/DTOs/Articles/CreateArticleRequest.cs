@@ -13,9 +13,11 @@ public class CreateArticleRequest
     [StringLength(500, MinimumLength = 10)]
     public string Summary { get; set; } = string.Empty;
 
-    [Required]
-    [MinLength(20)]
-    public string ContentMarkdown { get; set; } = string.Empty;
+    [StringLength(1_000_000)]
+    public string? ContentMarkdown { get; set; }
+
+    [StringLength(1_000_000)]
+    public string? ContentJson { get; set; }
 
     [Required]
     [Range(1, int.MaxValue)]

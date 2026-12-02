@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import { apiFetch, jsonBody } from "../api";
+import RichTextEditor from "../components/LazyRichTextEditor";
 
 export default function AdminDashboard() {
     const [reviews, setReviews] = useState([]);
@@ -47,11 +48,11 @@ export default function AdminDashboard() {
                 </button>)}
             </section>
             <section className="min-w-0">
-                {!selected ? <div className="rounded-xl border bg-white p-8 text-slate-500">Select a submission to read its full revision.</div> : <article className="rounded-xl border bg-white p-6 shadow-sm">
+                {!selected ? <div className="rounded-xl border bg-white p-5 text-slate-500 sm:p-8">Select a submission to read its full revision.</div> : <article className="min-w-0 rounded-xl border bg-white p-4 shadow-sm sm:p-6">
                     <p className="font-semibold text-emerald-700">{selected.categoryName} · {selected.authorName}</p>
                     <h2 className="my-2 text-3xl font-bold">{selected.title}</h2>
                     <p className="mb-5 text-slate-600">{selected.summary}</p>
-                    <div className="markdown-content mb-6"><ReactMarkdown>{selected.contentMarkdown}</ReactMarkdown></div>
+                    <div className="mb-6">{selected.contentJson ? <RichTextEditor readOnly contentJson={selected.contentJson} /> : <div className="markdown-content"><ReactMarkdown>{selected.contentMarkdown}</ReactMarkdown></div>}</div>
                     <label className="block font-medium">Review feedback<textarea className="mt-2 w-full rounded-lg border p-3" rows={4} maxLength={2000} value={comments} onChange={event => setComments(event.target.value)} placeholder="Explain the changes needed or the reason for rejection." /></label>
                     <div className="mt-4 flex flex-wrap gap-3">
                         <button disabled={busy} onClick={() => decide("approve")}>Approve and publish</button>
