@@ -1,8 +1,7 @@
 ﻿
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-
-const API_URL = "http://localhost:5193/api/auth";
+import { apiFetch, jsonBody } from "../api";
 
 function Register() {
     const navigate = useNavigate();
@@ -41,23 +40,10 @@ function Register() {
         setLoading(true);
 
         try {
-            const response = await fetch(`${API_URL}/register`, {
+            await apiFetch("/api/auth/register", {
                 method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(formData)
+                body: jsonBody(formData)
             });
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                const errors = data.errors
-                    ? Object.values(data.errors).flat().join(" ")
-                    : data.message || "Registration failed.";
-
-                throw new Error(errors);
-            }
 
             setSuccess("Account created successfully!");
 
@@ -73,11 +59,11 @@ function Register() {
     }
 
     return (
-        <main>
-            <h1>Create your CatCare account</h1>
-            <p>Join our cat-care community.</p>
+        <main className="mx-auto max-w-md px-5 py-12">
+            <h1 className="mb-2 text-3xl font-bold">Create your CatCare account</h1>
+            <p className="text-slate-600">Join our cat-care community.</p>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
                 <input
                     type="text"
                     name="displayName"
@@ -85,6 +71,7 @@ function Register() {
                     value={formData.displayName}
                     onChange={handleChange}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <input
@@ -94,6 +81,7 @@ function Register() {
                     value={formData.email}
                     onChange={handleChange}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <input
@@ -104,6 +92,7 @@ function Register() {
                     onChange={handleChange}
                     minLength={8}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <input
@@ -113,6 +102,7 @@ function Register() {
                     value={formData.confirmPassword}
                     onChange={handleChange}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <button type="submit" disabled={loading}>
@@ -120,10 +110,10 @@ function Register() {
                 </button>
             </form>
 
-            {error && <p className="error">{error}</p>}
-            {success && <p className="success">{success}</p>}
+            {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
+            {success && <p className="mt-4 text-emerald-700">{success}</p>}
 
-            <p>
+            <p className="mt-5 text-sm text-slate-600">
                 Already have an account? <Link to="/login">Login</Link>
             </p>
         </main>

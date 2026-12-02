@@ -10,9 +10,11 @@ import Register from "./pages/Register";
 import AuthorDashboard from "./pages/AuthorDashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import Unauthorized from "./pages/Unauthorized";
-import Articles from "./pages/Articles";
+import Articles from "./pages/articles";
 import Navbar from "./components/Navbar";
 import CreateArticle from "./pages/CreateArticle";
+import EditArticle from "./pages/EditArticle";
+import ArticleDetail from "./pages/ArticleDetail";
 
 function NotFound() {
     return <h1>404 - Page not found</h1>;
@@ -29,6 +31,7 @@ function App() {
                 <Route path="/register" element={<Register />} />
                 <Route path="/unauthorized" element={<Unauthorized />} />
                 <Route path="/articles" element={<Articles />} />
+                <Route path="/articles/:slug" element={<ArticleDetail />} />
 
                 {/* Routes requiring authentication */}
                 <Route element={<ProtectedRoute />}>
@@ -45,6 +48,7 @@ function App() {
                             path="/author/create"
                             element={<CreateArticle />}
                         />
+                        <Route path="/author/articles/:articleId/edit" element={<EditArticle />} />
                     </Route>
 
                     {/* Administrator-only routes */}

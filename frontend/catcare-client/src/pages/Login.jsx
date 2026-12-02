@@ -1,7 +1,7 @@
 ﻿
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 function Login() {
     const { login, user, authLoading } = useAuth();
@@ -46,18 +46,18 @@ function Login() {
     }
 
     if (authLoading) {
-        return <p>Checking authentication...</p>;
+        return <main className="mx-auto max-w-md p-8">Checking authentication…</main>;
     }
 
     if (user) {
-        return <p>You are already logged in.</p>;
+        return <main className="mx-auto max-w-md p-8">You are already logged in.</main>;
     }
 
     return (
-        <main>
-            <h1>Welcome back</h1>
+        <main className="mx-auto max-w-md px-5 py-12">
+            <h1 className="mb-2 text-3xl font-bold">Welcome back</h1>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} className="mt-6 rounded-xl border bg-white p-6 shadow-sm">
                 <input
                     type="email"
                     name="email"
@@ -65,6 +65,7 @@ function Login() {
                     value={formData.email}
                     onChange={handleChange}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <input
@@ -74,6 +75,7 @@ function Login() {
                     value={formData.password}
                     onChange={handleChange}
                     required
+                    className="w-full rounded-lg border p-3"
                 />
 
                 <label>
@@ -91,9 +93,9 @@ function Login() {
                 </button>
             </form>
 
-            {error && <p>{error}</p>}
+            {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
 
-            <p>
+            <p className="mt-5 text-sm text-slate-600">
                 Don't have an account? <Link to="/register">Register</Link>
             </p>
         </main>

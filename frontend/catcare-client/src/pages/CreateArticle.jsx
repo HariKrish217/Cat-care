@@ -2,8 +2,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import MarkdownEditor from "../components/MarkdownEditor";
-
-const API_URL = "http://localhost:5193";
+import { apiFetch, jsonBody } from "../api";
 
 export default function CreateArticle() {
     const navigate = useNavigate();
@@ -24,15 +23,7 @@ export default function CreateArticle() {
     useEffect(() => {
         async function fetchCategories() {
             try {
-                const response = await fetch(
-                    `${API_URL}/api/articles/categories`
-                );
-
-                if (!response.ok) {
-                    throw new Error("Unable to load categories.");
-                }
-
-                const data = await response.json();
+                const data = await apiFetch("/api/articles/categories");
                 setCategories(data);
             } catch (err) {
                 setError(err.message);
@@ -59,29 +50,13 @@ export default function CreateArticle() {
         setSaving(true);
 
         try {
-            const response = await fetch(
-                `${API_URL}/api/articles`,
-                {
+            await apiFetch("/api/articles", {
                     method: "POST",
-                    credentials: "include",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
+                    body: jsonBody({
                         ...formData,
                         categoryId: Number(formData.categoryId)
                     })
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Unable to create article."
-                );
-            }
-
+            });
             navigate("/author");
 
         } catch (err) {

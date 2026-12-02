@@ -1,14 +1,7 @@
 ﻿
-import {
-    createContext,
-    useContext,
-    useEffect,
-    useState
-} from "react";
-
-const AuthContext = createContext(null);
-
-const API_URL = "http://localhost:5193/api/auth";
+import { useEffect, useState } from "react";
+import { apiFetch, jsonBody } from "../api";
+import AuthContext from "./auth-context";
 
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(null);
@@ -17,22 +10,15 @@ export function AuthProvider({ children }) {
     // Check whether an existing authentication cookie is valid.
     async function checkAuthentication() {
         try {
-            const response = await fetch(`${API_URL}/me`, {
-                method: "GET",
-                credentials: "include"
-            });
-
-            if (response.ok) {
-                const userData = await response.json();
-                setUser(userData);
-            } else if (response.status === 401) {
+            const userData = await apiFetch("/api/auth/me");
+            setUser(userData);
+        } catch (error) {
+            if (error.status === 401) {
                 setUser(null);
             } else {
-                throw new Error("Unable to verify your session.");
+                console.error("Authentication check failed:", error);
+                setUser(null);
             }
-        } catch (error) {
-            console.error("Authentication check failed:", error);
-            setUser(null);
         } finally {
             setAuthLoading(false);
         }
@@ -40,37 +26,17 @@ export function AuthProvider({ children }) {
 
     // Check authentication when the application starts.
     useEffect(() => {
-        checkAuthentication();
+        Promise.resolve().then(checkAuthentication);
     }, []);
 
     // Log in using the .NET API.
 
     async function login(credentials) {
-        const response = await fetch(`${API_URL}/login`, {
+        await apiFetch("/api/auth/login", {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            credentials: "include",
-            body: JSON.stringify(credentials)
+            body: jsonBody(credentials)
         });
-
-        const data = await response.json();
-
-        if (!response.ok) {
-            throw new Error(data.message || "Login failed.");
-        }
-
-        const userResponse = await fetch(`${API_URL}/me`, {
-            method: "GET",
-            credentials: "include"
-        });
-
-        if (!userResponse.ok) {
-            throw new Error("Unable to retrieve your user session.");
-        }
-
-        const userData = await userResponse.json();
+        const userData = await apiFetch("/api/auth/me");
 
         setUser(userData);
 
@@ -80,14 +46,9 @@ export function AuthProvider({ children }) {
 
     // Log out using the .NET API.
     async function logout() {
-        const response = await fetch(`${API_URL}/logout`, {
+        await apiFetch("/api/auth/logout", {
             method: "POST",
-            credentials: "include"
         });
-
-        if (!response.ok) {
-            throw new Error("Logout failed. Please try again.");
-        }
 
         setUser(null);
     }
@@ -104,15 +65,4 @@ export function AuthProvider({ children }) {
             {children}
         </AuthContext.Provider>
     );
-}
-
-// Custom hook for accessing authentication.
-export function useAuth() {
-    const context = useContext(AuthContext);
-
-    if (!context) {
-        throw new Error("useAuth must be used inside an AuthProvider.");
-    }
-
-    return context;
 }

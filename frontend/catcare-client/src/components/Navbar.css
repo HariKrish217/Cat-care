@@ -55,3 +55,8 @@
     padding: 10px 16px;
     border-radius: 6px;
 }
+
+@media (max-width: 760px) {
+    .navbar { align-items: flex-start; flex-direction: column; gap: 14px; padding: 16px 5%; }
+    .navbar-links { flex-wrap: wrap; gap: 12px 16px; }
+}

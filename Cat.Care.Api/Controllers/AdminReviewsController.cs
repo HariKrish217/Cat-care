@@ -57,6 +57,35 @@ public class AdminReviewsController : ControllerBase
         });
     }
 
+    [HttpGet("{revisionId:int}")]
+    public async Task<IActionResult> GetReviewRevision(int revisionId)
+    {
+        var revision = await _context.ArticleRevisions
+            .AsNoTracking()
+            .Where(item => item.RevisionId == revisionId)
+            .Select(item => new
+            {
+                item.RevisionId,
+                item.ArticleId,
+                item.RevisionNumber,
+                item.Title,
+                item.Summary,
+                item.ContentMarkdown,
+                item.FeaturedImagePath,
+                Status = item.Status.ToString(),
+                item.SubmittedAt,
+                Slug = item.Article.Slug,
+                CategoryName = item.Article.Category.Name,
+                AuthorName = _context.Users
+                    .Where(user => user.Id == item.Article.AuthorId)
+                    .Select(user => user.DisplayName)
+                    .FirstOrDefault() ?? "Unknown author"
+            })
+            .FirstOrDefaultAsync();
+
+        return revision is null ? NotFound() : Ok(revision);
+    }
+
 
     [HttpPost("{revisionId:int}/approve")]
     public async Task<IActionResult> ApproveRevision(
@@ -70,7 +99,7 @@ public class AdminReviewsController : ControllerBase
             return Unauthorized();
 
         await using var transaction =
-            await _context.Database.BeginTransactionAsync();
+            await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
         try
         {
@@ -160,6 +189,7 @@ public class AdminReviewsController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .FirstOrDefaultAsync(r =>
                 r.RevisionId == revisionId);
@@ -190,6 +220,7 @@ public class AdminReviewsController : ControllerBase
         _context.ArticleReviews.Add(review);
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -219,6 +250,7 @@ public class AdminReviewsController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .FirstOrDefaultAsync(r =>
                 r.RevisionId == revisionId);
@@ -249,6 +281,7 @@ public class AdminReviewsController : ControllerBase
         _context.ArticleReviews.Add(review);
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {

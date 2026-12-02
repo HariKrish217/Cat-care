@@ -133,8 +133,14 @@ public class ArticlesController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
         // 3. Generate a URL-friendly slug.
         var baseSlug = GenerateSlug(request.Title);
+        if (string.IsNullOrWhiteSpace(baseSlug))
+        {
+            baseSlug = "article";
+        }
         var slug = baseSlug;
         var counter = 1;
 
@@ -143,10 +149,6 @@ public class ArticlesController : ControllerBase
             slug = $"{baseSlug}-{counter}";
             counter++;
         }
-
-        // 4. Start a database transaction.
-        await using var transaction =
-            await _context.Database.BeginTransactionAsync();
 
         try
         {
@@ -316,6 +318,7 @@ public class ArticlesController : ControllerBase
             return Unauthorized();
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         // 2. Find the article belonging to this author.
         var article = await _context.Articles
             .Include(a => a.Revisions)
@@ -362,6 +365,7 @@ public class ArticlesController : ControllerBase
 
         // 6. Save changes.
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -442,6 +446,7 @@ public class ArticlesController : ControllerBase
     {
         var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var article = await _context.Articles
             .Include(a => a.Revisions)
             .FirstOrDefaultAsync(a =>
@@ -456,12 +461,17 @@ public class ArticlesController : ControllerBase
             });
         }
 
-        if (article.Status != ArticleStatus.Published ||
-            article.PublishedRevisionId == null)
+        var latestRevision = article.Revisions
+            .OrderByDescending(revision => revision.RevisionNumber)
+            .FirstOrDefault();
+        var isRejectedUnpublishedDraft = article.Status == ArticleStatus.Draft &&
+            latestRevision?.Status == ArticleRevisionStatus.Rejected;
+
+        if (article.Status != ArticleStatus.Published && !isRejectedUnpublishedDraft)
         {
             return BadRequest(new
             {
-                message = "Only published articles can have new revisions created through this endpoint."
+                message = "A new revision can only be created for a published article or a rejected draft."
             });
         }
 
@@ -479,17 +489,18 @@ public class ArticlesController : ControllerBase
             });
         }
 
-        var publishedRevision = article.Revisions
-            .First(r => r.RevisionId == article.PublishedRevisionId);
+        var sourceRevision = article.PublishedRevisionId is int publishedRevisionId
+            ? article.Revisions.First(r => r.RevisionId == publishedRevisionId)
+            : article.Revisions.OrderByDescending(r => r.RevisionNumber).First();
 
         var newRevision = new ArticleRevision
         {
             ArticleId = article.ArticleId,
             RevisionNumber = article.Revisions.Max(r => r.RevisionNumber) + 1,
-            Title = publishedRevision.Title,
-            Summary = publishedRevision.Summary,
-            ContentMarkdown = publishedRevision.ContentMarkdown,
-            FeaturedImagePath = publishedRevision.FeaturedImagePath,
+            Title = sourceRevision.Title,
+            Summary = sourceRevision.Summary,
+            ContentMarkdown = sourceRevision.ContentMarkdown,
+            FeaturedImagePath = sourceRevision.FeaturedImagePath,
             Status = ArticleRevisionStatus.Draft,
             CreatedAt = DateTime.UtcNow
         };
@@ -497,6 +508,7 @@ public class ArticlesController : ControllerBase
         _context.ArticleRevisions.Add(newRevision);
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return CreatedAtAction(
             nameof(GetArticleBySlug),
@@ -521,6 +533,7 @@ public class ArticlesController : ControllerBase
     {
         var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .Include(r => r.Article)
             .FirstOrDefaultAsync(r =>
@@ -551,6 +564,7 @@ public class ArticlesController : ControllerBase
         revision.FeaturedImagePath = request.FeaturedImagePath;
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -630,6 +644,7 @@ public class ArticlesController : ControllerBase
             .Select(r => new ArticleReviewDto
             {
                 ReviewId = r.ReviewId,
+                RevisionId = r.RevisionId,
                 ReviewerName = _context.Users
                     .Where(u => u.Id == r.ReviewerId)
                     .Select(u => u.DisplayName)
