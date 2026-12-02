@@ -1,0 +1,702 @@
+﻿
+using Cat.Care.Api.DTOs.Articles;
+using CatCare.Core.Enums;
+using CatCare.Infrastructure.Data;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using CatCare.Core.Entities;
+using System.Security.Claims;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Authorization;
+
+
+namespace Cat.Care.Api.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class ArticlesController : ControllerBase
+{
+    private readonly ApplicationDbContext _context;
+
+    public ArticlesController(ApplicationDbContext context)
+    {
+        _context = context;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> GetPublishedArticles(
+        int page = 1,
+        int pageSize = 10)
+    {
+        if (page < 1 || pageSize < 1 || pageSize > 50)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid pagination parameters."
+            });
+        }
+
+        var query = _context.Articles
+            .AsNoTracking()
+            .Where(article =>
+                article.Status == ArticleStatus.Published &&
+                article.PublishedRevisionId != null);
+
+        var totalCount = await query.CountAsync();
+
+        var articles = await query
+            .OrderByDescending(article => article.PublishedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(article => new ArticleListItemDto
+            {
+                ArticleId = article.ArticleId,
+
+                Slug = article.Slug,
+
+                PublishedAt = article.PublishedAt!.Value,
+
+                CategoryName = article.Category.Name,
+
+                Title = _context.ArticleRevisions
+                    .Where(revision =>
+                        revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.Title)
+                    .FirstOrDefault()!,
+
+                Summary = _context.ArticleRevisions
+                    .Where(revision =>
+                        revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.Summary)
+                    .FirstOrDefault()!,
+
+                FeaturedImagePath = _context.ArticleRevisions
+                    .Where(revision =>
+                        revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.FeaturedImagePath)
+                    .FirstOrDefault()
+            })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            page,
+            pageSize,
+            totalCount,
+            totalPages = (int)Math.Ceiling(
+                totalCount / (double)pageSize),
+            articles
+        });
+    }
+
+    [HttpGet("categories")]
+    public async Task<IActionResult> GetCategories()
+    {
+        var categories = await _context.ArticleCategories
+            .AsNoTracking()
+            .OrderBy(category => category.Name)
+            .Select(category => new
+            {
+                category.CategoryId,
+                category.Name,
+                category.Slug
+            })
+            .ToListAsync();
+
+        return Ok(categories);
+    }
+
+
+    [Authorize(Roles = "Author")]
+    [HttpPost]
+    public async Task<IActionResult> CreateArticle(
+        CreateArticleRequest request)
+    {
+        // 1. Get the authenticated user's ID.
+        var authorId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(authorId))
+        {
+            return Unauthorized();
+        }
+
+        // 2. Check whether the selected category exists.
+        var categoryExists = await _context.ArticleCategories
+            .AnyAsync(c => c.CategoryId == request.CategoryId);
+
+        if (!categoryExists)
+        {
+            return BadRequest(new
+            {
+                message = "The selected category does not exist."
+            });
+        }
+
+        // 3. Generate a URL-friendly slug.
+        var baseSlug = GenerateSlug(request.Title);
+        var slug = baseSlug;
+        var counter = 1;
+
+        while (await _context.Articles.AnyAsync(a => a.Slug == slug))
+        {
+            slug = $"{baseSlug}-{counter}";
+            counter++;
+        }
+
+        // 4. Start a database transaction.
+        await using var transaction =
+            await _context.Database.BeginTransactionAsync();
+
+        try
+        {
+            // 5. Create the Article record.
+            var article = new Article
+            {
+                CategoryId = request.CategoryId,
+                AuthorId = authorId,
+                Slug = slug,
+                Status = ArticleStatus.Draft,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.Articles.Add(article);
+
+            // Save to generate ArticleId.
+            await _context.SaveChangesAsync();
+
+            // 6. Create the first revision.
+            var revision = new ArticleRevision
+            {
+                ArticleId = article.ArticleId,
+                RevisionNumber = 1,
+                Title = request.Title.Trim(),
+                Summary = request.Summary.Trim(),
+                ContentMarkdown = request.ContentMarkdown,
+                Status = ArticleRevisionStatus.Draft,
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _context.ArticleRevisions.Add(revision);
+
+            await _context.SaveChangesAsync();
+
+            // 7. Commit both records.
+            await transaction.CommitAsync();
+
+            // 8. Return the created article information.
+            return StatusCode(201, new
+            {
+                message = "Article draft created successfully.",
+                articleId = article.ArticleId,
+                revisionId = revision.RevisionId,
+                title = revision.Title,
+                slug = article.Slug,
+                status = article.Status.ToString(),
+                revisionStatus = revision.Status.ToString()
+            });
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
+    }
+
+    // Converts an article title into a URL-friendly slug.
+    private static string GenerateSlug(string title)
+    {
+        var slug = title.ToLowerInvariant().Trim();
+
+        slug = Regex.Replace(slug, @"[^a-z0-9]+", "-");
+
+        return slug.Trim('-');
+    }
+
+
+    [Authorize(Roles = "Author")]
+    [HttpGet("mine")]
+    public async Task<IActionResult> GetMyArticles(
+        int page = 1,
+        int pageSize = 10)
+    {
+        // Validate pagination.
+        if (page < 1 || pageSize < 1 || pageSize > 50)
+        {
+            return BadRequest(new
+            {
+                message = "Invalid pagination parameters."
+            });
+        }
+
+        // Identify the logged-in author.
+        var authorId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(authorId))
+        {
+            return Unauthorized();
+        }
+
+        // Retrieve only this author's articles.
+        var query = _context.Articles
+            .AsNoTracking()
+            .Where(article => article.AuthorId == authorId);
+
+        var totalCount = await query.CountAsync();
+
+        // Retrieve articles and their latest revisions.
+        var articles = await query
+            .OrderByDescending(article => article.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(article => new
+            {
+                article.ArticleId,
+                article.Slug,
+                article.Category.Name,
+                article.Status,
+                article.CreatedAt,
+                article.PublishedAt,
+
+                LatestRevision = article.Revisions
+                    .OrderByDescending(revision => revision.RevisionNumber)
+                    .Select(revision => new
+                    {
+                        revision.Title,
+                        revision.Summary,
+                        revision.Status,
+                        revision.RevisionNumber
+                    })
+                    .FirstOrDefault()
+            })
+            .ToListAsync();
+
+        // Convert the results into DTOs.
+        var results = articles.Select(article =>
+            new MyArticleListItemDto
+            {
+                ArticleId = article.ArticleId,
+                Slug = article.Slug,
+                CategoryName = article.Name,
+                ArticleStatus = article.Status.ToString(),
+                CreatedAt = article.CreatedAt,
+                PublishedAt = article.PublishedAt,
+
+                Title = article.LatestRevision?.Title ?? "",
+                Summary = article.LatestRevision?.Summary ?? "",
+
+                RevisionStatus = article.LatestRevision?.Status.ToString(),
+
+                RevisionNumber = article.LatestRevision?.RevisionNumber
+            })
+            .ToList();
+
+        return Ok(new
+        {
+            page,
+            pageSize,
+            totalCount,
+            totalPages = (int)Math.Ceiling(
+                totalCount / (double)pageSize),
+            articles = results
+        });
+    }
+
+    [Authorize(Roles = "Author")]
+    [HttpPost("{id:int}/submit")]
+    public async Task<IActionResult> SubmitArticle(int id)
+    {
+        // 1. Identify the authenticated author.
+        var authorId = User.FindFirstValue(
+            ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(authorId))
+        {
+            return Unauthorized();
+        }
+
+        // 2. Find the article belonging to this author.
+        var article = await _context.Articles
+            .Include(a => a.Revisions)
+            .FirstOrDefaultAsync(a =>
+                a.ArticleId == id &&
+                a.AuthorId == authorId);
+
+        if (article == null)
+        {
+            return NotFound(new
+            {
+                message = "Article not found."
+            });
+        }
+
+        // 3. Find the latest revision.
+        var latestRevision = article.Revisions
+            .OrderByDescending(r => r.RevisionNumber)
+            .FirstOrDefault();
+
+        if (latestRevision == null)
+        {
+            return BadRequest(new
+            {
+                message = "The article does not have a revision."
+            });
+        }
+
+        // 4. Only Draft and ChangesRequested revisions
+        // can be submitted again.
+        if (latestRevision.Status != ArticleRevisionStatus.Draft &&
+            latestRevision.Status != ArticleRevisionStatus.ChangesRequested)
+        {
+            return BadRequest(new
+            {
+                message = "This revision cannot be submitted for review."
+            });
+        }
+
+        // 5. Change the revision status.
+        latestRevision.Status = ArticleRevisionStatus.PendingReview;
+        latestRevision.SubmittedAt = DateTime.UtcNow;
+        latestRevision.ReviewedAt = null;
+
+        // 6. Save changes.
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Article submitted for review successfully.",
+            articleId = article.ArticleId,
+            revisionId = latestRevision.RevisionId,
+            title = latestRevision.Title,
+            revisionStatus = latestRevision.Status.ToString(),
+            submittedAt = latestRevision.SubmittedAt
+        });
+    }
+
+
+    [HttpGet("{slug}")]
+    public async Task<IActionResult> GetArticleBySlug(string slug)
+    {
+        var article = await _context.Articles
+            .AsNoTracking()
+            .Where(a =>
+                a.Slug == slug &&
+                a.Status == ArticleStatus.Published &&
+                a.PublishedRevisionId != null &&
+                a.PublishedAt != null)
+            .Select(a => new ArticleDetailDto
+            {
+                ArticleId = a.ArticleId,
+                Slug = a.Slug,
+                CategoryName = a.Category.Name,
+                PublishedAt = a.PublishedAt!.Value,
+
+                Title = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.Title)
+                    .FirstOrDefault()!,
+
+                Summary = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.Summary)
+                    .FirstOrDefault()!,
+
+                ContentMarkdown = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.ContentMarkdown)
+                    .FirstOrDefault()!,
+
+                FeaturedImagePath = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.FeaturedImagePath)
+                    .FirstOrDefault(),
+
+                RevisionNumber = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.RevisionNumber)
+                    .FirstOrDefault(),
+
+                AuthorName = _context.Users
+                    .Where(u => u.Id == a.AuthorId)
+                    .Select(u => u.DisplayName)
+                    .FirstOrDefault() ?? "Unknown author"
+            })
+            .FirstOrDefaultAsync();
+
+        if (article == null)
+        {
+            return NotFound(new
+            {
+                message = "Article not found."
+            });
+        }
+
+        return Ok(article);
+    }
+
+
+    [Authorize(Roles = "Author")]
+    [HttpPost("{id:int}/revisions")]
+    public async Task<IActionResult> CreateRevision(int id)
+    {
+        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var article = await _context.Articles
+            .Include(a => a.Revisions)
+            .FirstOrDefaultAsync(a =>
+                a.ArticleId == id &&
+                a.AuthorId == authorId);
+
+        if (article == null)
+        {
+            return NotFound(new
+            {
+                message = "Article not found."
+            });
+        }
+
+        if (article.Status != ArticleStatus.Published ||
+            article.PublishedRevisionId == null)
+        {
+            return BadRequest(new
+            {
+                message = "Only published articles can have new revisions created through this endpoint."
+            });
+        }
+
+        var existingDraft = article.Revisions
+            .Any(r =>
+                r.Status == ArticleRevisionStatus.Draft ||
+                r.Status == ArticleRevisionStatus.PendingReview ||
+                r.Status == ArticleRevisionStatus.ChangesRequested);
+
+        if (existingDraft)
+        {
+            return Conflict(new
+            {
+                message = "An editable or pending revision already exists."
+            });
+        }
+
+        var publishedRevision = article.Revisions
+            .First(r => r.RevisionId == article.PublishedRevisionId);
+
+        var newRevision = new ArticleRevision
+        {
+            ArticleId = article.ArticleId,
+            RevisionNumber = article.Revisions.Max(r => r.RevisionNumber) + 1,
+            Title = publishedRevision.Title,
+            Summary = publishedRevision.Summary,
+            ContentMarkdown = publishedRevision.ContentMarkdown,
+            FeaturedImagePath = publishedRevision.FeaturedImagePath,
+            Status = ArticleRevisionStatus.Draft,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.ArticleRevisions.Add(newRevision);
+
+        await _context.SaveChangesAsync();
+
+        return CreatedAtAction(
+            nameof(GetArticleBySlug),
+            new { slug = article.Slug },
+            new
+            {
+                message = "New revision created successfully.",
+                newRevision.RevisionId,
+                newRevision.ArticleId,
+                newRevision.RevisionNumber,
+                newRevision.Status
+            });
+    }
+
+
+    [Authorize(Roles = "Author")]
+    [HttpPut("{articleId:int}/revisions/{revisionId:int}")]
+    public async Task<IActionResult> UpdateRevision(
+        int articleId,
+        int revisionId,
+        UpdateArticleRevisionRequest request)
+    {
+        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var revision = await _context.ArticleRevisions
+            .Include(r => r.Article)
+            .FirstOrDefaultAsync(r =>
+                r.RevisionId == revisionId &&
+                r.ArticleId == articleId &&
+                r.Article.AuthorId == authorId);
+
+        if (revision == null)
+        {
+            return NotFound(new
+            {
+                message = "Article revision not found."
+            });
+        }
+
+        if (revision.Status != ArticleRevisionStatus.Draft &&
+            revision.Status != ArticleRevisionStatus.ChangesRequested)
+        {
+            return BadRequest(new
+            {
+                message = "Only draft revisions or revisions requiring changes can be edited."
+            });
+        }
+
+        revision.Title = request.Title;
+        revision.Summary = request.Summary;
+        revision.ContentMarkdown = request.ContentMarkdown;
+        revision.FeaturedImagePath = request.FeaturedImagePath;
+
+        await _context.SaveChangesAsync();
+
+        return Ok(new
+        {
+            message = "Article revision updated successfully.",
+            revision.RevisionId,
+            revision.ArticleId,
+            revision.RevisionNumber,
+            revision.Status
+        });
+    }
+
+    [Authorize(Roles = "Author")]
+    [HttpGet("{articleId:int}/revisions/{revisionId:int}")]
+    public async Task<IActionResult> GetRevision(
+        int articleId,
+        int revisionId)
+    {
+        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var revision = await _context.ArticleRevisions
+            .AsNoTracking()
+            .Where(r =>
+                r.RevisionId == revisionId &&
+                r.ArticleId == articleId &&
+                r.Article.AuthorId == authorId)
+            .Select(r => new ArticleRevisionDetailDto
+            {
+                RevisionId = r.RevisionId,
+                ArticleId = r.ArticleId,
+                RevisionNumber = r.RevisionNumber,
+                Title = r.Title,
+                Summary = r.Summary,
+                ContentMarkdown = r.ContentMarkdown,
+                FeaturedImagePath = r.FeaturedImagePath,
+                Status = r.Status.ToString(),
+                CreatedAt = r.CreatedAt
+            })
+            .FirstOrDefaultAsync();
+
+        if (revision == null)
+        {
+            return NotFound(new
+            {
+                message = "Article revision not found."
+            });
+        }
+
+        return Ok(revision);
+    }
+
+    [Authorize(Roles = "Author")]
+    [HttpGet("{articleId:int}/revisions/{revisionId:int}/reviews")]
+    public async Task<IActionResult> GetRevisionReviews(
+        int articleId,
+        int revisionId)
+    {
+        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var revisionExists = await _context.ArticleRevisions
+            .AnyAsync(r =>
+                r.RevisionId == revisionId &&
+                r.ArticleId == articleId &&
+                r.Article.AuthorId == authorId);
+
+        if (!revisionExists)
+        {
+            return NotFound(new
+            {
+                message = "Article revision not found."
+            });
+        }
+
+        var reviews = await _context.ArticleReviews
+            .AsNoTracking()
+            .Where(r => r.RevisionId == revisionId)
+            .OrderByDescending(r => r.ReviewedAt)
+            .Select(r => new ArticleReviewDto
+            {
+                ReviewId = r.ReviewId,
+                ReviewerName = _context.Users
+                    .Where(u => u.Id == r.ReviewerId)
+                    .Select(u => u.DisplayName)
+                    .FirstOrDefault() ?? "Unknown reviewer",
+                Decision = r.Decision.ToString(),
+                Comments = r.Comments,
+                ReviewedAt = r.ReviewedAt
+            })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            revisionId,
+            totalReviews = reviews.Count,
+            reviews
+        });
+    }
+
+
+    [Authorize(Roles = "Author")]
+    [HttpGet("{articleId:int}/revisions")]
+    public async Task<IActionResult> GetRevisionHistory(int articleId)
+    {
+        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        var articleExists = await _context.Articles
+            .AnyAsync(a =>
+                a.ArticleId == articleId &&
+                a.AuthorId == authorId);
+
+        if (!articleExists)
+        {
+            return NotFound(new
+            {
+                message = "Article not found."
+            });
+        }
+
+        var revisions = await _context.ArticleRevisions
+            .AsNoTracking()
+            .Where(r =>
+                r.ArticleId == articleId &&
+                r.Article.AuthorId == authorId)
+            .OrderByDescending(r => r.RevisionNumber)
+            .Select(r => new ArticleRevisionHistoryDto
+            {
+                RevisionId = r.RevisionId,
+                RevisionNumber = r.RevisionNumber,
+                Title = r.Title,
+                Status = r.Status.ToString(),
+
+                IsPublished =
+                    r.RevisionId == r.Article.PublishedRevisionId,
+
+                CreatedAt = r.CreatedAt,
+                SubmittedAt = r.SubmittedAt,
+                ReviewedAt = r.ReviewedAt
+            })
+            .ToListAsync();
+
+        return Ok(new
+        {
+            articleId,
+            totalRevisions = revisions.Count,
+            revisions
+        });
+    }
+
+
+}

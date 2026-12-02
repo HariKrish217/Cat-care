@@ -1,0 +1,6 @@
+@Cat.Care.Api_HostAddress = http://localhost:5193
+
+GET {{Cat.Care.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
