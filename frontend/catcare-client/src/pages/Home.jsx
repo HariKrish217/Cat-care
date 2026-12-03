@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { apiFetch } from "../api";
-import heroImage from "../assets/indie-cat-hero.png";
+import heroImage from "../assets/catcare-hero-cat.png";
 
 const categoryOrder = [
     "nutrition-feeding",
@@ -32,7 +32,7 @@ export default function Home() {
                     <Link to="/articles" className="inline-block rounded-full bg-emerald-800 px-6 py-3 font-semibold text-white hover:bg-emerald-900">Explore the community</Link>
                 </div>
                 <div className="h-72 md:h-full md:min-h-[28rem]">
-                    <img src={heroImage} alt="An Indie cat relaxing in a sunny home" className="h-full w-full object-cover" />
+                    <img src={heroImage} alt="A ginger cat sleeping on a chair by a window" className="h-full w-full object-cover" />
                 </div>
             </div>
         </section>
