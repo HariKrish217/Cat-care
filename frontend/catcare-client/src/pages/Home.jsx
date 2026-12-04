@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { loadStaticContent } from "../staticContent";
-import heroImage from "../assets/catcare-hero-cat.png";
+import heroImage from "../assets/catcare-hero-cat.webp";
 import { setSeo } from "../seo";
 import ArticleImageDisplay from "../components/ArticleImageDisplay";
 
