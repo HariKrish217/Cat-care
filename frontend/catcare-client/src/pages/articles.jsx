@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { loadStaticContent } from "../staticContent";
 import { setSeo } from "../seo";
+import ArticleImageDisplay from "../components/ArticleImageDisplay";
 
 const categoryLabels = {
     "nutrition-feeding": "Nutrition & Feeding",
@@ -32,8 +33,10 @@ export default function Articles() {
         {error && <p role="alert" className="mb-4 rounded bg-red-50 p-4 text-red-700">{error}</p>}
         {!loaded ? <p role="status">Loading articles…</p> : visibleArticles.length === 0 ? <p>{category ? `No published articles in ${categoryLabel || "this topic"} yet.` : "No published articles yet. Please check back soon."}</p> : <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
             {visibleArticles.map(article => <article key={article.slug} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                <ArticleImageDisplay src={article.featuredImage} alt={article.featuredImageAlt} caption={article.featuredImageCaption} credit={article.featuredImageCredit} />
                 <p className="mb-2 text-sm font-semibold text-emerald-700">{article.category}</p>
                 <h2 className="mb-2 text-xl font-bold text-slate-900"><Link to={`/articles/${article.slug}`} className="hover:underline">{article.title}</Link></h2>
+                <p className="mb-2 text-sm text-slate-500">By {article.contributorName || "MewsPaper"}</p>
                 <p className="mb-4 text-slate-600">{article.excerpt}</p>
                 <time className="text-sm text-slate-500" dateTime={article.publishedAt}>{new Date(article.publishedAt).toLocaleDateString()}</time>
             </article>)}

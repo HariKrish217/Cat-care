@@ -3,8 +3,10 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import RichTextEditor from "../components/LazyRichTextEditor";
 import { apiFetch, jsonBody } from "../api";
+import ArticleReferencesEditor from "../components/ArticleReferencesEditor";
+import ArticleImageField from "../components/ArticleImageField";
 
-export default function CreateArticle() {
+export default function CreateArticle({ administratorMode = false }) {
     const navigate = useNavigate();
 
     const [categories, setCategories] = useState([]);
@@ -13,7 +15,16 @@ export default function CreateArticle() {
         title: "",
         summary: "",
         categoryId: "",
-        contentJson: ""
+        contentJson: "",
+        featuredImagePath: "",
+        featuredImageAlt: "",
+        featuredImageCaption: "",
+        featuredImageCredit: "",
+        contributorName: "",
+        contributorBackground: "",
+        contributorEmail: "",
+        contributorBio: "",
+        references: []
     });
 
     const [loadingCategories, setLoadingCategories] = useState(true);
@@ -57,7 +68,7 @@ export default function CreateArticle() {
                         categoryId: Number(formData.categoryId)
                     })
             });
-            navigate("/author");
+            navigate(administratorMode ? "/admin/articles" : "/author");
 
         } catch (err) {
             setError(err.message);
@@ -71,11 +82,11 @@ export default function CreateArticle() {
 
             <div className="mb-8">
                 <h1 className="text-3xl font-bold">
-                    Create Article
+                    {administratorMode ? "Create article submission" : "Create Article"}
                 </h1>
 
                 <p className="text-gray-600 mt-2">
-                    Share useful knowledge and advice with the CatCare community.
+                    {administratorMode ? "Enter a contribution received by email. It will remain a draft until you submit it for editorial review." : "Share useful knowledge and advice with the CatCare community."}
                 </p>
             </div>
 
@@ -85,11 +96,28 @@ export default function CreateArticle() {
             >
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Article Title
-                    </label>
+                    <h2 className="mb-3 text-xl font-semibold">Contributor details</h2>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="block font-medium">Contributor name
+                            <input name="contributorName" value={formData.contributorName} onChange={handleChange} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border p-3" autoComplete="off" />
+                        </label>
+                        <label className="block font-medium">Professional background or credentials (optional)
+                            <input name="contributorBackground" value={formData.contributorBackground} onChange={handleChange} maxLength={300} className="mt-1 min-h-11 w-full rounded-lg border p-3" placeholder="Enter only details provided by the contributor" />
+                        </label>
+                        <label className="block font-medium sm:col-span-2">Contributor email (private; never published)
+                            <input name="contributorEmail" type="email" value={formData.contributorEmail} onChange={handleChange} maxLength={320} className="mt-1 min-h-11 w-full rounded-lg border p-3" autoComplete="off" />
+                        </label>
+                        <label className="block font-medium sm:col-span-2">Short author biography (optional)
+                            <textarea name="contributorBio" value={formData.contributorBio} onChange={handleChange} maxLength={1000} rows={3} className="mt-1 w-full rounded-lg border p-3" />
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label htmlFor="article-title" className="block font-medium mb-2">Article Title</label>
 
                     <input
+                        id="article-title"
                         type="text"
                         name="title"
                         value={formData.title}
@@ -103,11 +131,10 @@ export default function CreateArticle() {
                 </div>
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Summary
-                    </label>
+                    <label htmlFor="article-summary" className="block font-medium mb-2">Summary</label>
 
                     <textarea
+                        id="article-summary"
                         name="summary"
                         value={formData.summary}
                         onChange={handleChange}
@@ -121,11 +148,10 @@ export default function CreateArticle() {
                 </div>
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Category
-                    </label>
+                    <label htmlFor="article-category" className="block font-medium mb-2">Category</label>
 
                     <select
+                        id="article-category"
                         name="categoryId"
                         value={formData.categoryId}
                         onChange={handleChange}
@@ -150,12 +176,16 @@ export default function CreateArticle() {
                     </select>
                 </div>
 
+                <ArticleImageField image={{ path: formData.featuredImagePath, alt: formData.featuredImageAlt, caption: formData.featuredImageCaption, credit: formData.featuredImageCredit }} onChange={update => setFormData(previous => {
+                    const image = typeof update === "function" ? update({ path: previous.featuredImagePath, alt: previous.featuredImageAlt, caption: previous.featuredImageCaption, credit: previous.featuredImageCredit }) : update;
+                    return { ...previous, featuredImagePath: image.path, featuredImageAlt: image.alt, featuredImageCaption: image.caption, featuredImageCredit: image.credit };
+                })} />
+
                 <div>
-                    <label className="block font-medium mb-2">
-                        Article Content
-                    </label>
+                    <p id="article-content-label" className="mb-2 block font-medium">Article Content</p>
 
                     <RichTextEditor
+                        ariaLabel="Article content editor"
                         contentJson={formData.contentJson}
                         onChange={(value) =>
                             setFormData(previous => ({
@@ -170,6 +200,8 @@ export default function CreateArticle() {
                     </p>
                 </div>
 
+                <ArticleReferencesEditor references={formData.references} onChange={references => setFormData(previous => ({ ...previous, references }))} />
+
                 {error && (
                     <div className="bg-red-100 text-red-700 p-3 rounded-lg">
                         {error}
@@ -180,7 +212,7 @@ export default function CreateArticle() {
 
                     <button
                         type="button"
-                        onClick={() => navigate("/author")}
+                        onClick={() => navigate(administratorMode ? "/admin/articles" : "/author")}
                         className="min-h-11 border px-5 py-2"
                         disabled={saving}
                     >

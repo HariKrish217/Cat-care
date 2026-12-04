@@ -5,7 +5,7 @@ namespace Cat.Care.Api.Validation;
 public static class ArticleContentValidator
 {
     private static readonly HashSet<string> Nodes = [
-        "doc", "paragraph", "heading", "text", "bulletList", "orderedList",
+        "doc", "paragraph", "heading", "text", "image", "bulletList", "orderedList",
         "listItem", "blockquote", "hardBreak", "horizontalRule", "codeBlock"];
     private static readonly HashSet<string> Marks = ["bold", "italic", "underline", "strike", "code", "link"];
 
@@ -63,6 +63,37 @@ public static class ArticleContentValidator
         var type = typeElement.GetString();
         if (type == "text" && node.TryGetProperty("text", out var text) && text.ValueKind == JsonValueKind.String)
             textLength += text.GetString()!.Length;
+
+        if (type == "image")
+        {
+            if (!node.TryGetProperty("attrs", out var imageAttrs) || imageAttrs.ValueKind != JsonValueKind.Object)
+            {
+                error = "Images must include image attributes.";
+                return false;
+            }
+            var src = imageAttrs.TryGetProperty("src", out var srcElement) && srcElement.ValueKind == JsonValueKind.String
+                ? srcElement.GetString()
+                : null;
+            if (!ImagePathValidator.IsAllowed(src))
+            {
+                error = "Images must use an http, https, or uploaded /images/articles/ path.";
+                return false;
+            }
+            foreach (var attribute in new[] { "alt", "caption", "credit" })
+            {
+                if (!imageAttrs.TryGetProperty(attribute, out var value)) continue;
+                if (value.ValueKind != JsonValueKind.String)
+                {
+                    error = "Image alt text, captions, and credits must be text.";
+                    return false;
+                }
+                if (value.ValueKind == JsonValueKind.String && value.GetString()!.Length > 300)
+                {
+                    error = "Image alt text, captions, and credits must be 300 characters or fewer.";
+                    return false;
+                }
+            }
+        }
 
         if (type == "heading" && node.TryGetProperty("attrs", out var attrs) &&
             attrs.TryGetProperty("level", out var level) &&

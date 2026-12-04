@@ -18,19 +18,54 @@ public sealed class StaticPublishingController(ApplicationDbContext db, IConfigu
     [HttpPost("export")]
     public async Task<IActionResult> Export(CancellationToken cancellationToken)
     {
-        var articles = await db.Articles.AsNoTracking()
+        var published = await db.Articles.AsNoTracking()
             .Where(a => a.Status == ArticleStatus.Published && a.PublishedRevisionId != null && a.PublishedAt != null)
             .OrderByDescending(a => a.PublishedAt).ThenBy(a => a.Slug)
             .Select(a => new { Article = a, Revision = db.ArticleRevisions.FirstOrDefault(r => r.RevisionId == a.PublishedRevisionId) })
-            .Where(x => x.Revision != null)
-            .Select(x => new StaticArticle(x.Article.Slug, x.Revision!.Title, x.Revision.Summary,
-                x.Revision.ContentMarkdown, x.Revision.ContentJson, x.Revision.FeaturedImagePath,
-                x.Article.Category.Name, x.Article.Category.Slug, x.Article.PublishedAt!.Value))
+            .Where(x => x.Revision != null && x.Revision.Status == ArticleRevisionStatus.Approved)
+            .Select(x => new
+            {
+                x.Article.Slug,
+                x.Article.ContributorName,
+                x.Article.ContributorBackground,
+                x.Article.ContributorBio,
+                x.Revision!.RevisionId,
+                x.Revision.Title,
+                Excerpt = x.Revision.Summary,
+                x.Revision.ContentMarkdown,
+                x.Revision.ContentJson,
+                FeaturedImage = x.Revision.FeaturedImagePath,
+                FeaturedImageAlt = x.Revision.FeaturedImageAlt,
+                FeaturedImageCaption = x.Revision.FeaturedImageCaption,
+                FeaturedImageCredit = x.Revision.FeaturedImageCredit,
+                Category = x.Article.Category.Name,
+                CategorySlug = x.Article.Category.Slug,
+                PublishedAt = x.Article.PublishedAt!.Value
+            })
             .ToListAsync(cancellationToken);
+
+        var publishedRevisionIds = published.Select(article => article.RevisionId).ToArray();
+        var references = publishedRevisionIds.Length == 0
+            ? []
+            : await db.ArticleReferences.AsNoTracking()
+                .Where(reference => publishedRevisionIds.Contains(reference.RevisionId))
+                .OrderBy(reference => reference.ReferenceId)
+                .Select(reference => new { reference.RevisionId, reference.Title, reference.SourceName, reference.SourceUrl })
+                .ToListAsync(cancellationToken);
+        var referencesByRevision = references.GroupBy(reference => reference.RevisionId)
+            .ToDictionary(group => group.Key, group => group.Select(reference =>
+                new StaticReference(reference.Title, reference.SourceName, reference.SourceUrl)).ToList());
+        var articles = published.Select(article => new StaticArticle(
+            article.Slug, article.Title, article.Excerpt, article.ContentMarkdown, article.ContentJson,
+            article.FeaturedImage, article.FeaturedImageAlt, article.FeaturedImageCaption, article.FeaturedImageCredit,
+            article.Category, article.CategorySlug, article.PublishedAt,
+            article.ContributorName, article.ContributorBackground, article.ContributorBio,
+            referencesByRevision.GetValueOrDefault(article.RevisionId, []))).ToList();
 
         var categories = await db.ArticleCategories.AsNoTracking().OrderBy(c => c.Slug)
             .Select(c => new StaticCategory(c.Name, c.Slug, c.Description,
-                db.Articles.Count(a => a.CategoryId == c.CategoryId && a.Status == ArticleStatus.Published && a.PublishedRevisionId != null)))
+                db.Articles.Count(a => a.CategoryId == c.CategoryId && a.Status == ArticleStatus.Published && a.PublishedRevisionId != null && a.PublishedAt != null &&
+                    db.ArticleRevisions.Any(revision => revision.RevisionId == a.PublishedRevisionId && revision.Status == ArticleRevisionStatus.Approved))))
             .ToListAsync(cancellationToken);
         if (articles.Any(a => string.IsNullOrWhiteSpace(a.Slug) || !Regex.IsMatch(a.Slug, "^[a-z0-9]+(?:-[a-z0-9]+)*$") || string.IsNullOrWhiteSpace(a.Title)) ||
             articles.Select(a => a.Slug).Distinct(StringComparer.OrdinalIgnoreCase).Count() != articles.Count)
@@ -73,6 +108,9 @@ public sealed class StaticPublishingController(ApplicationDbContext db, IConfigu
     }
 
     private sealed record StaticArticle(string Slug, string Title, string Excerpt, string ContentMarkdown, string? ContentJson,
-        string? FeaturedImage, string Category, string CategorySlug, DateTime PublishedAt);
+        string? FeaturedImage, string? FeaturedImageAlt, string? FeaturedImageCaption, string? FeaturedImageCredit,
+        string Category, string CategorySlug, DateTime PublishedAt, string? ContributorName,
+        string? ContributorBackground, string? ContributorBio, List<StaticReference> References);
+    private sealed record StaticReference(string Title, string? SourceName, string SourceUrl);
     private sealed record StaticCategory(string Name, string Slug, string? Description, int ArticleCount);
 }

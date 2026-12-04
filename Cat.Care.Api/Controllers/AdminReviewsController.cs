@@ -43,7 +43,8 @@ public class AdminReviewsController : ControllerBase
                     .Where(user =>
                         user.Id == revision.Article.AuthorId)
                     .Select(user => user.DisplayName)
-                    .FirstOrDefault() ?? "Unknown author",
+                    .FirstOrDefault() ?? "Unknown editor",
+                ContributorName = revision.Article.ContributorName,
 
                 SubmittedAt = revision.SubmittedAt,
                 RevisionNumber = revision.RevisionNumber
@@ -80,7 +81,17 @@ public class AdminReviewsController : ControllerBase
                 AuthorName = _context.Users
                     .Where(user => user.Id == item.Article.AuthorId)
                     .Select(user => user.DisplayName)
-                    .FirstOrDefault() ?? "Unknown author"
+                    .FirstOrDefault() ?? "Unknown editor",
+                ContributorName = item.Article.ContributorName,
+                ContributorBackground = item.Article.ContributorBackground,
+                ContributorEmail = item.Article.ContributorEmail,
+                ContributorBio = item.Article.ContributorBio,
+                References = item.References.Select(reference => new ArticleReferenceDto
+                {
+                    Title = reference.Title,
+                    SourceName = reference.SourceName,
+                    SourceUrl = reference.SourceUrl
+                }).ToList()
             })
             .FirstOrDefaultAsync();
 

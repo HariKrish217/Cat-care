@@ -16,6 +16,8 @@ public class PendingReviewDto
 
     public string AuthorName { get; set; } = string.Empty;
 
+    public string? ContributorName { get; set; }
+
     public DateTime? SubmittedAt { get; set; }
 
     public int RevisionNumber { get; set; }

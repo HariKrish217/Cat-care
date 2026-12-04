@@ -4,11 +4,12 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import App from "../src/App";
 import { AuthProvider } from "../src/context/AuthContext";
 import { ThemeProvider } from "../src/context/ThemeProvider";
+import publishedArticles from "../public/content/articles/index.json";
 
 const articles = [
     {
         slug: "calm-cat", title: "Helping a Cat Feel Safe", excerpt: "Practical settling-in advice.",
-        category: "Behaviour & Enrichment", categorySlug: "behaviour-enrichment", publishedAt: "2026-11-20T00:00:00Z",
+        category: "Behaviour & Enrichment", categorySlug: "behaviour-enrichment", publishedAt: "2026-11-20T00:00:00Z", contributorName: "Nila Raman",
         contentMarkdown: "## A gentle start\n\nGive **your cat** a quiet room.\n\n- Fresh water\n- A safe hiding place",
         contentJson: null, featuredImage: "/images/calm-cat.jpg"
     },
@@ -59,6 +60,7 @@ describe("API-independent public pages", () => {
         expect(await screen.findByRole("heading", { name: "A better world for every cat." })).toBeInTheDocument();
         expect(screen.getByText("Training and mental stimulation.")).toBeInTheDocument();
         expect(screen.getByRole("link", { name: /Helping a Cat Feel Safe/ })).toHaveAttribute("href", "/articles/calm-cat");
+        expect(screen.getByText("By Nila Raman")).toBeInTheDocument();
         expect(screen.getAllByRole("link", { name: "Write with us" })[0]).toHaveAttribute("href", "/write-with-us");
         expect(screen.queryByRole("link", { name: "Login" })).not.toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Register" })).not.toBeInTheDocument();
@@ -71,8 +73,16 @@ describe("API-independent public pages", () => {
         renderPage("/articles?category=behaviour-enrichment");
         expect(await screen.findByRole("heading", { name: "Behaviour & Enrichment" })).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Helping a Cat Feel Safe" })).toBeInTheDocument();
+        expect(screen.getByText("By Nila Raman")).toBeInTheDocument();
         expect(screen.queryByRole("link", { name: "Feeding Basics" })).not.toBeInTheDocument();
         expect(window.document.querySelector('link[rel="canonical"]')?.href).toContain("/articles?category=behaviour-enrichment");
+    });
+
+    it("uses the MewsPaper byline fallback when an article has no contributor metadata", async () => {
+        renderPage("/articles");
+        expect(await screen.findByRole("heading", { name: "MewsPaper Articles" })).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: "Feeding Basics" })).toBeInTheDocument();
+        expect(screen.getAllByText("By MewsPaper").length).toBeGreaterThan(0);
     });
 
     it("renders article Markdown and article metadata", async () => {
@@ -81,7 +91,8 @@ describe("API-independent public pages", () => {
         expect(screen.getByRole("heading", { name: "A gentle start" })).toBeInTheDocument();
         expect(screen.getByText("your cat").tagName).toBe("STRONG");
         expect(screen.getByText("Fresh water").closest("li")).toBeInTheDocument();
-        expect(window.document.title).toBe("Helping a Cat Feel Safe | MewsPaper");
+        expect(screen.getByText(/Nila Raman/)).toBeInTheDocument();
+        await waitFor(() => expect(window.document.title).toBe("Helping a Cat Feel Safe | MewsPaper"));
         expect(window.document.querySelector('meta[property="og:type"]')?.content).toBe("article");
     });
 
@@ -90,6 +101,22 @@ describe("API-independent public pages", () => {
         expect(await screen.findByRole("heading", { name: "A Rich Text Story" })).toBeInTheDocument();
         expect(await screen.findByText("Structured care")).toBeInTheDocument();
         expect(screen.getByText("gentle handling").tagName).toBe("STRONG");
+    });
+
+    it("keeps the current long-form published TipTap article visible after the editor mounts", async () => {
+        const article = publishedArticles.find(item => item.contentJson);
+        expect(article).toBeDefined();
+        vi.stubGlobal("fetch", vi.fn(async input => {
+            if (String(input) === "/api/auth/me") throw new TypeError("Failed to fetch");
+            if (String(input) === "/content/articles/index.json") return { status: 200, ok: true, json: async () => publishedArticles };
+            throw new Error(`Unexpected request: ${String(input)}`);
+        }));
+
+        renderPage(`/articles/${article.slug}`);
+
+        expect(await screen.findAllByRole("heading", { name: article.title })).toHaveLength(1);
+        await waitFor(() => expect([...window.document.querySelectorAll(".markdown-content p")].some(paragraph => paragraph.textContent.includes("Cats are often described as independent animals."))).toBe(true));
+        expect(screen.getByRole("heading", { name: "Not every cat expresses affection in the same way" })).toBeInTheDocument();
     });
 
     it("shows a not-found state for an unknown article slug", async () => {
@@ -103,6 +130,26 @@ describe("API-independent public pages", () => {
         expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
         const title = path === "/about" ? "About" : path === "/contact" ? "Contact" : "Write with us";
         await waitFor(() => expect(window.document.title).toContain(title));
+    });
+
+    it("shows the official contact email as a mailto link", async () => {
+        renderPage("/contact");
+        const email = await screen.findByRole("link", { name: "hello.mewspaper@gmail.com" });
+        expect(email).toHaveAttribute("href", "mailto:hello.mewspaper@gmail.com");
+        expect(screen.queryByText(/configure the publication contact/i)).not.toBeInTheDocument();
+    });
+
+    it("provides the official contribution email and action", async () => {
+        renderPage("/write-with-us");
+        expect(await screen.findByRole("link", { name: "Send us your contribution idea" })).toHaveAttribute("href", "mailto:hello.mewspaper@gmail.com?subject=Contribution%20idea");
+        expect(screen.getByText("hello.mewspaper@gmail.com")).toBeInTheDocument();
+        expect(screen.getByText(/does not guarantee publication/i)).toBeInTheDocument();
+    });
+
+    it("shows category labels from the static article category field", async () => {
+        renderPage("/");
+        await screen.findByRole("heading", { name: "A better world for every cat." });
+        expect(screen.getAllByText("Behaviour & Enrichment").length).toBeGreaterThan(1);
     });
 
     it.each([

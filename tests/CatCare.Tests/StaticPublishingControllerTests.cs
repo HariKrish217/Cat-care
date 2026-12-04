@@ -27,7 +27,21 @@ public sealed class StaticPublishingControllerTests : IDisposable
     [Fact]
     public async Task Export_OnlyExportsPublishedRevisionAndSerializesContent()
     {
-        await SeedArticle("published-cat", ArticleStatus.Published, true, "Public café & care", "# Hello\n\nCats", "{\"type\":\"doc\",\"text\":\"猫\"}", true);
+        var publishedArticle = await SeedArticle("published-cat", ArticleStatus.Published, true, "Public café & care", "# Hello\n\nCats", "{\"type\":\"doc\",\"text\":\"猫\"}", true);
+        var publishedRevision = await _db.ArticleRevisions.SingleAsync(r => r.ArticleId == publishedArticle.ArticleId && r.RevisionNumber == 1);
+        publishedArticle.ContributorName = "Asha Rao";
+        publishedArticle.ContributorBackground = "Community cat rescuer";
+        publishedArticle.ContributorEmail = "private-contributor@example.test";
+        publishedArticle.ContributorBio = "Asha cares for rescued cats.";
+        publishedRevision.ContributorName = "Stale revision-level name";
+        publishedRevision.ContributorEmail = "stale-private@example.test";
+        publishedRevision.FeaturedImagePath = "/images/articles/cat.png";
+        publishedRevision.FeaturedImageAlt = "A cat in a sunny window";
+        publishedRevision.FeaturedImageCaption = "Afternoon nap";
+        publishedRevision.FeaturedImageCredit = "Photo by Asha";
+        _db.ArticleReferences.Add(new ArticleReference { RevisionId = publishedRevision.RevisionId, Title = "Cat nutrition guidance", SourceName = "Veterinary reference", SourceUrl = "https://example.test/cat-nutrition" });
+        var approvedUnpublished = await SeedArticle("approved-unpublished-cat", ArticleStatus.Draft, true, "Approved but not published", "should remain private", null, false);
+        await SeedArticle("pending-published-pointer", ArticleStatus.Published, true, "Pending revision cannot publish", "must not be public", null, false, ArticleRevisionStatus.PendingReview);
         await SeedArticle("draft-cat", ArticleStatus.Draft, false, "Draft", "secret", null, false);
         await SeedArticle("pending-cat", ArticleStatus.Draft, false, "Pending", "secret", null, false, ArticleRevisionStatus.PendingReview);
         await SeedArticle("rejected-cat", ArticleStatus.Draft, false, "Rejected", "secret", null, false, ArticleRevisionStatus.Rejected);
@@ -43,6 +57,8 @@ public sealed class StaticPublishingControllerTests : IDisposable
         Assert.All(persistedRevisions, revision => Assert.Equal(persistedArticle.ArticleId, revision.ArticleId));
         Assert.Equal(persistedArticle.PublishedRevisionId, persistedRevisions[0].RevisionId);
         Assert.Equal("NEWER DRAFT PRIVATE", persistedRevisions[1].Title);
+        Assert.Equal(ArticleStatus.Draft, approvedUnpublished.Status);
+        Assert.NotNull(approvedUnpublished.PublishedRevisionId);
         var approvedFromDatabase = await _db.ArticleRevisions.AsNoTracking().SingleAsync(r => r.RevisionId == persistedArticle.PublishedRevisionId);
         Assert.Equal("Public café & care", approvedFromDatabase.Title);
 
@@ -57,6 +73,20 @@ public sealed class StaticPublishingControllerTests : IDisposable
             ? System.Text.Json.JsonDocument.Parse(contentJson).RootElement.GetProperty("text").GetString()
             : null);
         Assert.Equal("# Hello\n\nCats", exportedArticle.GetProperty("contentMarkdown").GetString());
+        Assert.Equal("Asha Rao", exportedArticle.GetProperty("contributorName").GetString());
+        Assert.Equal("Community cat rescuer", exportedArticle.GetProperty("contributorBackground").GetString());
+        Assert.Equal("Asha cares for rescued cats.", exportedArticle.GetProperty("contributorBio").GetString());
+        Assert.Equal("/images/articles/cat.png", exportedArticle.GetProperty("featuredImage").GetString());
+        Assert.Equal("A cat in a sunny window", exportedArticle.GetProperty("featuredImageAlt").GetString());
+        Assert.Equal("Afternoon nap", exportedArticle.GetProperty("featuredImageCaption").GetString());
+        Assert.Equal("Photo by Asha", exportedArticle.GetProperty("featuredImageCredit").GetString());
+        Assert.DoesNotContain("Stale revision-level name", index);
+        Assert.DoesNotContain("stale-private@example.test", index);
+        Assert.Equal("Cat nutrition guidance", exportedArticle.GetProperty("references")[0].GetProperty("title").GetString());
+        Assert.DoesNotContain("contributorEmail", index);
+        Assert.DoesNotContain("private-contributor@example.test", index);
+        Assert.DoesNotContain("Approved but not published", index);
+        Assert.DoesNotContain("Pending revision cannot publish", index);
         Assert.DoesNotContain("Draft", index);
         Assert.DoesNotContain("Pending", index);
         Assert.DoesNotContain("Rejected", index);
@@ -131,7 +161,7 @@ public sealed class StaticPublishingControllerTests : IDisposable
         if (hasPublishedRevision) { article.PublishedRevisionId = published.RevisionId; await _db.SaveChangesAsync(); }
         if (withDraft)
         {
-            var draft = new ArticleRevision { ArticleId = article.ArticleId, RevisionNumber = 2, Title = "NEWER DRAFT PRIVATE", Summary = "draft", ContentMarkdown = "draft private", Status = ArticleRevisionStatus.Draft };
+            var draft = new ArticleRevision { ArticleId = article.ArticleId, RevisionNumber = 2, Title = "NEWER DRAFT PRIVATE", Summary = "draft", ContentMarkdown = "draft private", ContributorName = "Unpublished Contributor", ContributorEmail = "draft-private@example.test", Status = ArticleRevisionStatus.Draft };
             _db.ArticleRevisions.Add(draft);
         }
         return article;

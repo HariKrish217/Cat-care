@@ -1,5 +1,5 @@
 
-import { Routes, Route, useLocation } from "react-router-dom";
+import { Routes, Route, useLocation, Navigate } from "react-router-dom";
 
 import ProtectedRoute from "./components/ProtectedRoute";
 import RoleRoute from "./components/RoleRoute";
@@ -31,7 +31,7 @@ function App() {
             <Routes>
                 {/* Public routes */}
                 <Route path="/" element={<Home />} />
-                <Route path="/login" element={<Login />} />
+                <Route path="/login" element={<Navigate to="/admin/login" replace />} />
                 <Route path="/admin/login" element={<Login adminOnly />} />
                 <Route path="/unauthorized" element={<Unauthorized />} />
                 <Route path="/articles" element={<Articles />} />
@@ -41,17 +41,12 @@ function App() {
                 <Route path="/write-with-us" element={<WriteWithUs />} />
 
                 {/* Routes requiring authentication */}
-                <Route element={<ProtectedRoute loginPath="/login" />}>
-                    <Route element={<RoleRoute allowedRoles={["Author"]} />}>
-                        <Route path="/author" element={<AuthorDashboard />} />
-                        <Route path="/author/create" element={<CreateArticle />} />
-                        <Route path="/author/articles/:articleId/edit" element={<EditArticle />} />
-                    </Route>
-                </Route>
-
                 <Route element={<ProtectedRoute loginPath="/admin/login" />}>
                     <Route element={<RoleRoute allowedRoles={["Administrator"]} />}>
                         <Route path="/admin" element={<AdminDashboard />} />
+                        <Route path="/admin/articles" element={<AuthorDashboard administratorMode />} />
+                        <Route path="/admin/articles/create" element={<CreateArticle administratorMode />} />
+                        <Route path="/admin/articles/:articleId/edit" element={<EditArticle administratorMode />} />
                     </Route>
                 </Route>
 

@@ -16,4 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="../../Cat.Care.Api/Cat.Care.Api.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Fixtures/cat-upload-sample.jpg" LogicalName="CatCare.Tests.cat-upload-sample.jpg" />
+  </ItemGroup>
 </Project>

@@ -1,15 +1,18 @@
 import { useEffect, useRef, useState } from "react";
-import ReactMarkdown from "react-markdown";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import Link from "@tiptap/extension-link";
 import { Markdown } from "@tiptap/markdown";
+import ArticleImage from "./ArticleImageExtension";
+import InlineImageControls from "./InlineImageControls";
+import TipTapContent from "./TipTapContent";
 
 const extensions = [
-    StarterKit.configure({ heading: { levels: [1, 2, 3] } }),
+    StarterKit.configure({ heading: { levels: [1, 2, 3] }, link: false, underline: false }),
     Underline,
     Link.configure({ openOnClick: false, autolink: true, defaultProtocol: "https" }),
+    ArticleImage,
     Markdown
 ];
 
@@ -26,11 +29,12 @@ function ToolButton({ label, active, disabled, onClick, children }) {
     </button>;
 }
 
-export default function RichTextEditor({ contentJson, contentMarkdown, onChange, readOnly = false }) {
+export default function RichTextEditor({ contentJson, contentMarkdown, onChange, readOnly = false, ariaLabel }) {
     const emittedContent = useRef(null);
     const [activeTab, setActiveTab] = useState("editor");
     const editor = useEditor({
         extensions,
+        editorProps: { attributes: { "aria-label": ariaLabel || (readOnly ? "Article content" : "Article editor") } },
         content: { type: "doc", content: [{ type: "paragraph" }] },
         editable: !readOnly,
         onUpdate: ({ editor: current }) => {
@@ -89,13 +93,14 @@ export default function RichTextEditor({ contentJson, contentMarkdown, onChange,
             {tool("Undo", () => editor.chain().focus().undo().run(), false, !editor.can().undo(), "↶")}
             {tool("Redo", () => editor.chain().focus().redo().run(), false, !editor.can().redo(), "↷")}
         </div>}
+        {!readOnly && <InlineImageControls editor={editor} />}
         <div className="overflow-hidden rounded-lg border border-slate-300 bg-white">
             <EditorContent editor={editor} className="rich-text-surface min-h-56 px-4 py-3" />
         </div>
         </section>
         {!readOnly && <section aria-label="Article preview" className={`min-w-0 rounded-lg border border-slate-200 bg-white p-4 sm:p-6 ${activeTab !== "preview" ? "hidden lg:block" : ""}`}>
             <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-slate-500 lg:sr-only">Preview</h2>
-            <article className="markdown-content min-h-56 break-words"><ReactMarkdown>{markdown || "_Your article preview will appear here._"}</ReactMarkdown></article>
+            <div className="markdown-content min-h-56 break-words">{markdown.trim() || editor.getJSON().content?.some(node => node.type === "image") ? <TipTapContent contentJson={editor.getJSON()} fallbackMarkdown={markdown} /> : <p className="text-slate-500 italic">Your article preview will appear here.</p>}</div>
         </section>}
         </div>
     </div>;

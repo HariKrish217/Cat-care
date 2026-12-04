@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { loadStaticContent } from "../staticContent";
 import heroImage from "../assets/catcare-hero-cat.png";
 import { setSeo } from "../seo";
+import ArticleImageDisplay from "../components/ArticleImageDisplay";
 
 const categoryOrder = [
     "nutrition-feeding",
@@ -57,7 +58,7 @@ export default function Home() {
         <section className="home-community-section bg-[#f5f2e9] px-5 py-14 md:py-18">
             <div className="mx-auto grid max-w-6xl gap-10 md:grid-cols-[.85fr_1.15fr] md:items-center">
                 <div><p className="mb-2 text-sm font-bold uppercase tracking-widest text-emerald-700">OUR APPROACH</p><h2 className="mb-4 text-3xl font-bold text-slate-900">Learning about cats, sharing what we learn.</h2><p className="leading-relaxed text-slate-600">MewsPaper brings together personal experiences, useful knowledge, research, and perspectives from people who care about cats. We aim to make cat-care information approachable while recognising that every cat is different.</p><p className="mt-3 leading-relaxed text-slate-600">Our articles are intended to inform and encourage learning, not replace advice from qualified veterinary professionals.</p><Link className="mt-4 inline-block font-semibold text-emerald-800" to="/about">About MewsPaper →</Link></div>
-                <div><h3 className="mb-4 text-xl font-bold text-slate-900">Latest stories</h3>{articles.length ? <div className="grid gap-3">{articles.map(article => <Link key={article.slug} to={`/articles/${article.slug}`} className="rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-300"><span className="text-sm font-semibold text-emerald-700">{article.categoryName}</span><span className="mt-1 block text-lg font-bold text-slate-900">{article.title}</span><span className="mt-1 block text-sm text-slate-600">{article.summary}</span></Link>)}</div> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-slate-600">Community stories are on their way.</p>}</div>
+                <div><h3 className="mb-4 text-xl font-bold text-slate-900">Latest stories</h3>{articles.length ? <div className="grid gap-3">{articles.map(article => <Link key={article.slug} to={`/articles/${article.slug}`} className="rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-300"><ArticleImageDisplay src={article.featuredImage} alt={article.featuredImageAlt} caption={article.featuredImageCaption} credit={article.featuredImageCredit} /><span className="text-sm font-semibold text-emerald-700">{article.category}</span><span className="mt-1 block text-lg font-bold text-slate-900">{article.title}</span><span className="mt-1 block text-sm text-slate-500">By {article.contributorName || "MewsPaper"}</span><span className="mt-1 block text-sm text-slate-600">{article.summary || article.excerpt}</span></Link>)}</div> : <p className="rounded-xl border border-slate-200 bg-white p-5 text-slate-600">Community stories are on their way.</p>}</div>
             </div>
         </section>
     </main>;

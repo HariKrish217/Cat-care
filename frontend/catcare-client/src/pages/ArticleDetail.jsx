@@ -3,7 +3,8 @@ import ReactMarkdown from "react-markdown";
 import { Link, useParams } from "react-router-dom";
 import { loadStaticContent } from "../staticContent";
 import { setSeo } from "../seo";
-import RichTextEditor from "../components/LazyRichTextEditor";
+import TipTapContent from "../components/TipTapContent";
+import ArticleImageDisplay from "../components/ArticleImageDisplay";
 
 export default function ArticleDetail() {
     const { slug } = useParams();
@@ -18,8 +19,9 @@ export default function ArticleDetail() {
         <p className="mt-6 font-semibold text-emerald-700">{article.category}</p>
         <h1 className="my-3 break-words text-3xl font-bold text-slate-900 sm:text-4xl">{article.title}</h1>
         <p className="text-lg text-slate-600">{article.excerpt}</p>
-        <p className="my-5 text-sm text-slate-500">MewsPaper · {new Date(article.publishedAt).toLocaleDateString()}</p>
-        {article.featuredImage && <img loading="lazy" decoding="async" className="mb-8 max-h-[28rem] w-full rounded-xl object-cover" src={article.featuredImage} alt="" />}
-        {article.contentJson ? <div className="mx-auto max-w-prose"><RichTextEditor readOnly contentJson={article.contentJson} /></div> : <article className="markdown-content mx-auto max-w-prose text-base sm:text-lg"><ReactMarkdown>{article.contentMarkdown}</ReactMarkdown></article>}
+        <div className="my-5 text-sm text-slate-500"><p>{article.contributorName || "MewsPaper"}{article.contributorBackground ? ` · ${article.contributorBackground}` : ""} · {new Date(article.publishedAt).toLocaleDateString()}</p>{article.contributorBio && <p className="mt-2 max-w-prose">{article.contributorBio}</p>}</div>
+        <ArticleImageDisplay src={article.featuredImage} alt={article.featuredImageAlt} caption={article.featuredImageCaption} credit={article.featuredImageCredit} featured />
+        {article.contentJson ? <div className="mx-auto max-w-prose"><TipTapContent contentJson={article.contentJson} fallbackMarkdown={article.contentMarkdown} articleTitle={article.title} /></div> : <article className="markdown-content mx-auto max-w-prose text-base sm:text-lg"><ReactMarkdown>{article.contentMarkdown}</ReactMarkdown></article>}
+        {article.references?.length > 0 && <section className="mx-auto mt-10 max-w-prose border-t pt-6"><h2 className="mb-3 text-xl font-semibold">References</h2><ol className="list-inside list-decimal space-y-2 text-sm text-slate-700">{article.references.map((reference, index) => <li key={`${reference.sourceUrl}-${index}`}><a className="break-all text-emerald-700 underline" href={reference.sourceUrl} target="_blank" rel="noreferrer">{reference.title}</a>{reference.sourceName && ` — ${reference.sourceName}`}</li>)}</ol></section>}
     </main>;
 }

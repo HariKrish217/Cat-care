@@ -5,7 +5,7 @@ import { apiFetch, jsonBody } from "../api";
 import AuthContext from "./auth-context";
 
 function isAuthenticationRoute(pathname) {
-    return pathname === "/login" || /^\/(admin|author)(\/|$)/.test(pathname);
+    return /^\/(admin|author)(\/|$)/.test(pathname);
 }
 
 export function AuthProvider({ children }) {
