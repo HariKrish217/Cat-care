@@ -40,7 +40,7 @@ export default function AdminDashboard() {
         <p className="mb-6 text-slate-600">Review submitted revisions. Approval publishes that revision while preserving the previous public version until then.</p>
         {error && <p role="alert" className="mb-4 rounded bg-red-50 p-3 text-red-700">{error}</p>}
         <div className="grid gap-6 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.5fr)]">
-            <section className="space-y-3" aria-label="Pending revisions">
+            <section id="reviews" className="space-y-3" aria-label="Pending revisions">
                 <h2 className="text-xl font-semibold">Pending ({reviews.length})</h2>
                 {reviews.length === 0 && <p className="rounded border bg-white p-4 text-slate-600">No revisions are waiting for review.</p>}
                 {reviews.map(item => <button key={item.revisionId} onClick={() => openReview(item)} className={`block w-full rounded-lg border p-4 text-left ${selected?.revisionId === item.revisionId ? "border-emerald-700 bg-emerald-50" : "bg-white"}`}>

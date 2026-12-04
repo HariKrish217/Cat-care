@@ -1,48 +1,67 @@
 ﻿
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { apiFetch, jsonBody } from "../api";
 import AuthContext from "./auth-context";
 
-export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null);
-    const [authLoading, setAuthLoading] = useState(true);
+function isAuthenticationRoute(pathname) {
+    return pathname === "/login" || /^\/(admin|author)(\/|$)/.test(pathname);
+}
 
-    // Check whether an existing authentication cookie is valid.
-    async function checkAuthentication() {
+export function AuthProvider({ children }) {
+    const location = useLocation();
+    const [user, setUser] = useState(null);
+    const [authLoading, setAuthLoading] = useState(false);
+    const [authCheckedPath, setAuthCheckedPath] = useState(null);
+    const authenticationRequest = useRef(null);
+
+    const checkAuthentication = useCallback((pathname = location.pathname) => {
+        if (authenticationRequest.current?.pathname === pathname) {
+            return authenticationRequest.current.promise;
+        }
+
+        const promise = (async () => {
+            setAuthLoading(true);
+            try {
+                const userData = await apiFetch("/api/auth/me");
+                setUser(userData);
+            } catch (error) {
+                setUser(null);
+                if (error.status !== 401) console.error("Authentication check failed:", error);
+            } finally {
+                if (authenticationRequest.current?.promise === promise) {
+                    authenticationRequest.current = null;
+                    setAuthCheckedPath(pathname);
+                    setAuthLoading(false);
+                }
+            }
+        })();
+        authenticationRequest.current = { pathname, promise };
+        return promise;
+    }, [location.pathname]);
+
+    useEffect(() => {
+        if (isAuthenticationRoute(location.pathname)) {
+            void checkAuthentication(location.pathname);
+        }
+    }, [location.pathname, checkAuthentication]);
+
+    // Log in using the .NET API.
+    async function login(credentials) {
+        setAuthLoading(true);
         try {
+            await apiFetch("/api/auth/login", {
+                method: "POST",
+                body: jsonBody(credentials)
+            });
             const userData = await apiFetch("/api/auth/me");
             setUser(userData);
-        } catch (error) {
-            if (error.status === 401) {
-                setUser(null);
-            } else {
-                console.error("Authentication check failed:", error);
-                setUser(null);
-            }
+            setAuthCheckedPath(location.pathname);
+            return userData;
         } finally {
             setAuthLoading(false);
         }
     }
-
-    // Check authentication when the application starts.
-    useEffect(() => {
-        Promise.resolve().then(checkAuthentication);
-    }, []);
-
-    // Log in using the .NET API.
-
-    async function login(credentials) {
-        await apiFetch("/api/auth/login", {
-            method: "POST",
-            body: jsonBody(credentials)
-        });
-        const userData = await apiFetch("/api/auth/me");
-
-        setUser(userData);
-
-        return userData;
-    }
-
 
     // Log out using the .NET API.
     async function logout() {
@@ -51,11 +70,14 @@ export function AuthProvider({ children }) {
         });
 
         setUser(null);
+        setAuthCheckedPath(null);
     }
 
     const value = {
         user,
         authLoading,
+        authCheckedPath,
+        checkAuthentication,
         login,
         logout
     };

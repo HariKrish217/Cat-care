@@ -1,11 +1,27 @@
 ﻿
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
-function Login() {
-    const { login, user, authLoading } = useAuth();
+function Login({ adminOnly = false }) {
+    const { login, user, authLoading, authCheckedPath, checkAuthentication } = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
+
+    useEffect(() => {
+        if (authCheckedPath !== location.pathname) {
+            void checkAuthentication(location.pathname);
+        }
+    }, [authCheckedPath, checkAuthentication, location.pathname]);
+
+    useEffect(() => {
+        if (!user || authLoading || authCheckedPath !== location.pathname) return;
+        if (adminOnly && !user.roles?.includes("Administrator")) {
+            navigate("/unauthorized", { replace: true });
+        } else {
+            navigate(user.roles?.includes("Administrator") ? "/admin" : "/author", { replace: true });
+        }
+    }, [adminOnly, authCheckedPath, authLoading, location.pathname, navigate, user]);
 
     const [formData, setFormData] = useState({
         email: "",
@@ -33,7 +49,9 @@ function Login() {
         try {
             const loggedInUser = await login(formData);
 
-            if (loggedInUser.roles?.includes("Administrator")) {
+            if (adminOnly && !loggedInUser.roles?.includes("Administrator")) {
+                navigate("/unauthorized", { replace: true });
+            } else if (loggedInUser.roles?.includes("Administrator")) {
                 navigate("/admin");
             } else {
                 navigate("/author");
@@ -45,17 +63,15 @@ function Login() {
         }
     }
 
-    if (authLoading) {
+    if (authLoading || authCheckedPath !== location.pathname) {
         return <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">Checking authentication…</main>;
     }
 
-    if (user) {
-        return <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">You are already logged in.</main>;
-    }
+    if (user) return <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">Redirecting…</main>;
 
     return (
         <main className="mx-auto w-full max-w-md px-4 py-8 sm:px-5 sm:py-12">
-            <h1 className="mb-2 text-3xl font-bold">Welcome back</h1>
+            <h1 className="mb-2 text-3xl font-bold">{adminOnly ? "Administrator sign in" : "Welcome back"}</h1>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-4 rounded-xl border bg-white p-4 shadow-sm sm:p-6">
                 <label className="block font-medium" htmlFor="login-email">Email
@@ -95,15 +111,11 @@ function Login() {
                 </label>
 
                 <button type="submit" disabled={loading}>
-                    {loading ? "Logging in..." : "Login"}
+                    {loading ? "Logging in..." : adminOnly ? "Sign in" : "Login"}
                 </button>
             </form>
 
             {error && <p role="alert" className="mt-4 text-red-700">{error}</p>}
-
-            <p className="mt-5 text-sm text-slate-600">
-                Don't have an account? <Link to="/register">Register</Link>
-            </p>
         </main>
     );
 }

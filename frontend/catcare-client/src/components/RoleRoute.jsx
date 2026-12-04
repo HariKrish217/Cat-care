@@ -1,16 +1,17 @@
 ﻿
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
 function RoleRoute({ allowedRoles }) {
-    const { user, authLoading } = useAuth();
+    const { user, authLoading, authCheckedPath } = useAuth();
+    const location = useLocation();
 
-    if (authLoading) {
+    if (authLoading || authCheckedPath !== location.pathname) {
         return <p>Checking permissions...</p>;
     }
 
     if (!user) {
-        return <Navigate to="/login" replace />;
+        return <Navigate to={allowedRoles.includes("Administrator") ? "/admin/login" : "/login"} replace />;
     }
 
     const hasRequiredRole = user.roles?.some(role =>
