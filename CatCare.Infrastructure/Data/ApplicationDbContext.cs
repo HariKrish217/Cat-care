@@ -46,6 +46,11 @@ public class ApplicationDbContext
                 .HasMaxLength(200)
                 .IsRequired();
 
+            entity.Property(a => a.ContributorName).HasMaxLength(160);
+            entity.Property(a => a.ContributorBackground).HasMaxLength(300);
+            entity.Property(a => a.ContributorEmail).HasMaxLength(320);
+            entity.Property(a => a.ContributorBio).HasMaxLength(1000);
+
             entity.Property(a => a.Status)
                 .HasConversion<string>();
 
@@ -97,9 +102,22 @@ public class ApplicationDbContext
                 .HasMaxLength(200)
                 .IsRequired();
 
+            entity.Property(r => r.FeaturedImageAlt).HasMaxLength(300);
+            entity.Property(r => r.FeaturedImageCaption).HasMaxLength(300);
+            entity.Property(r => r.FeaturedImageCredit).HasMaxLength(300);
+
+            entity.Property(r => r.ContributorName).HasMaxLength(160);
+            entity.Property(r => r.ContributorBackground).HasMaxLength(300);
+            entity.Property(r => r.ContributorEmail).HasMaxLength(320);
+            entity.Property(r => r.ContributorBio).HasMaxLength(1000);
+
             entity.Property(r => r.Summary)
                 .HasMaxLength(500)
                 .IsRequired();
+
+            var contentJson = entity.Property(r => r.ContentJson).IsRequired(false);
+            if (Database.IsSqlServer())
+                contentJson.HasColumnType("nvarchar(max)");
 
             entity.Property(r => r.Status)
                 .HasConversion<string>();

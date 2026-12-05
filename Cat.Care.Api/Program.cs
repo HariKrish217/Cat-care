@@ -8,6 +8,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // Register API controllers
 builder.Services.AddControllers();
+builder.Services.AddProblemDetails();
 
 // Configure database
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
@@ -25,8 +26,10 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("ReactFrontend", policy =>
     {
+        var origins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
+            ?? ["http://localhost:5173"];
         policy
-            .WithOrigins("http://localhost:5173")
+            .WithOrigins(origins)
             .AllowAnyHeader()
             .AllowAnyMethod()
             .AllowCredentials();
@@ -58,20 +61,29 @@ builder.Services.ConfigureApplicationCookie(options =>
 
 var app = builder.Build();
 
-
 using (var scope = app.Services.CreateScope())
 {
+    var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+    await db.Database.MigrateAsync();
+
     var roleManager = scope.ServiceProvider
         .GetRequiredService<RoleManager<IdentityRole>>();
 
     await IdentitySeeder.SeedRolesAsync(roleManager);
+    await CategorySeeder.SeedAsync(db);
+
+    var userManager = scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>();
+    await AdminSeeder.SeedAsync(
+        userManager,
+        builder.Configuration["CatCare:BootstrapAdmin:Email"],
+        builder.Configuration["CatCare:BootstrapAdmin:Password"]);
 }
 
 
 // Configure HTTP request pipeline
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler();
     app.UseHsts();
 }
 

@@ -22,4 +22,8 @@ public class MyArticleListItemDto
     public DateTime CreatedAt { get; set; }
 
     public DateTime? PublishedAt { get; set; }
+
+    public string? ContributorName { get; set; }
+
+    public string? ContributorEmail { get; set; }
 }

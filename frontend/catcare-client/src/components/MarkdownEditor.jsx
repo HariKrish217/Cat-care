@@ -21,6 +21,9 @@ export default function MarkdownEditor({
                         value={value}
                         onChange={(event) => onChange(event.target.value)}
                         rows={20}
+                        required
+                        minLength={20}
+                        aria-label="Article content in Markdown"
                         placeholder={"# Article title\n\nStart writing your article...\n\n## Introduction\n\nYour content goes here."}
                         className="w-full border rounded-lg p-4 font-mono text-sm
                             resize-y focus:outline-none focus:ring-2
@@ -35,8 +38,8 @@ export default function MarkdownEditor({
                         Live Preview
                     </div>
 
-                    <div className="border rounded-lg p-4 min-h-[480px]
-                        prose max-w-none overflow-y-auto">
+                    <div className="markdown-content border rounded-lg p-4 min-h-[480px]
+                        overflow-y-auto">
 
                         {value.trim() ? (
                             <ReactMarkdown>

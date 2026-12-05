@@ -1,11 +1,12 @@
 ﻿
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import MarkdownEditor from "../components/MarkdownEditor";
+import RichTextEditor from "../components/LazyRichTextEditor";
+import { apiFetch, jsonBody } from "../api";
+import ArticleReferencesEditor from "../components/ArticleReferencesEditor";
+import ArticleImageField from "../components/ArticleImageField";
 
-const API_URL = "http://localhost:5193";
-
-export default function CreateArticle() {
+export default function CreateArticle({ administratorMode = false }) {
     const navigate = useNavigate();
 
     const [categories, setCategories] = useState([]);
@@ -14,7 +15,16 @@ export default function CreateArticle() {
         title: "",
         summary: "",
         categoryId: "",
-        contentMarkdown: ""
+        contentJson: "",
+        featuredImagePath: "",
+        featuredImageAlt: "",
+        featuredImageCaption: "",
+        featuredImageCredit: "",
+        contributorName: "",
+        contributorBackground: "",
+        contributorEmail: "",
+        contributorBio: "",
+        references: []
     });
 
     const [loadingCategories, setLoadingCategories] = useState(true);
@@ -24,15 +34,7 @@ export default function CreateArticle() {
     useEffect(() => {
         async function fetchCategories() {
             try {
-                const response = await fetch(
-                    `${API_URL}/api/articles/categories`
-                );
-
-                if (!response.ok) {
-                    throw new Error("Unable to load categories.");
-                }
-
-                const data = await response.json();
+                const data = await apiFetch("/api/articles/categories");
                 setCategories(data);
             } catch (err) {
                 setError(err.message);
@@ -59,30 +61,14 @@ export default function CreateArticle() {
         setSaving(true);
 
         try {
-            const response = await fetch(
-                `${API_URL}/api/articles`,
-                {
+            await apiFetch("/api/articles", {
                     method: "POST",
-                    credentials: "include",
-                    headers: {
-                        "Content-Type": "application/json"
-                    },
-                    body: JSON.stringify({
+                    body: jsonBody({
                         ...formData,
                         categoryId: Number(formData.categoryId)
                     })
-                }
-            );
-
-            const data = await response.json();
-
-            if (!response.ok) {
-                throw new Error(
-                    data.message || "Unable to create article."
-                );
-            }
-
-            navigate("/author");
+            });
+            navigate(administratorMode ? "/admin/articles" : "/author");
 
         } catch (err) {
             setError(err.message);
@@ -92,29 +78,46 @@ export default function CreateArticle() {
     }
 
     return (
-        <div className="max-w-4xl mx-auto p-6">
+        <div className="mx-auto w-full max-w-4xl px-4 py-6 sm:p-6">
 
             <div className="mb-8">
                 <h1 className="text-3xl font-bold">
-                    Create Article
+                    {administratorMode ? "Create article submission" : "Create Article"}
                 </h1>
 
                 <p className="text-gray-600 mt-2">
-                    Share useful knowledge and advice with the CatCare community.
+                    {administratorMode ? "Enter a contribution received by email. It will remain a draft until you submit it for editorial review." : "Share useful knowledge and advice with the CatCare community."}
                 </p>
             </div>
 
             <form
                 onSubmit={handleSubmit}
-                className="bg-white shadow rounded-lg p-6 space-y-6"
+                className="space-y-6 rounded-lg bg-white p-4 shadow sm:p-6"
             >
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Article Title
-                    </label>
+                    <h2 className="mb-3 text-xl font-semibold">Contributor details</h2>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                        <label className="block font-medium">Contributor name
+                            <input name="contributorName" value={formData.contributorName} onChange={handleChange} required maxLength={160} className="mt-1 min-h-11 w-full rounded-lg border p-3" autoComplete="off" />
+                        </label>
+                        <label className="block font-medium">Professional background or credentials (optional)
+                            <input name="contributorBackground" value={formData.contributorBackground} onChange={handleChange} maxLength={300} className="mt-1 min-h-11 w-full rounded-lg border p-3" placeholder="Enter only details provided by the contributor" />
+                        </label>
+                        <label className="block font-medium sm:col-span-2">Contributor email (private; never published)
+                            <input name="contributorEmail" type="email" value={formData.contributorEmail} onChange={handleChange} maxLength={320} className="mt-1 min-h-11 w-full rounded-lg border p-3" autoComplete="off" />
+                        </label>
+                        <label className="block font-medium sm:col-span-2">Short author biography (optional)
+                            <textarea name="contributorBio" value={formData.contributorBio} onChange={handleChange} maxLength={1000} rows={3} className="mt-1 w-full rounded-lg border p-3" />
+                        </label>
+                    </div>
+                </div>
+
+                <div>
+                    <label htmlFor="article-title" className="block font-medium mb-2">Article Title</label>
 
                     <input
+                        id="article-title"
                         type="text"
                         name="title"
                         value={formData.title}
@@ -128,11 +131,10 @@ export default function CreateArticle() {
                 </div>
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Summary
-                    </label>
+                    <label htmlFor="article-summary" className="block font-medium mb-2">Summary</label>
 
                     <textarea
+                        id="article-summary"
                         name="summary"
                         value={formData.summary}
                         onChange={handleChange}
@@ -146,11 +148,10 @@ export default function CreateArticle() {
                 </div>
 
                 <div>
-                    <label className="block font-medium mb-2">
-                        Category
-                    </label>
+                    <label htmlFor="article-category" className="block font-medium mb-2">Category</label>
 
                     <select
+                        id="article-category"
                         name="categoryId"
                         value={formData.categoryId}
                         onChange={handleChange}
@@ -175,26 +176,31 @@ export default function CreateArticle() {
                     </select>
                 </div>
 
-                <div>
-                    <label className="block font-medium mb-2">
-                        Article Content (Markdown)
-                    </label>
+                <ArticleImageField image={{ path: formData.featuredImagePath, alt: formData.featuredImageAlt, caption: formData.featuredImageCaption, credit: formData.featuredImageCredit }} onChange={update => setFormData(previous => {
+                    const image = typeof update === "function" ? update({ path: previous.featuredImagePath, alt: previous.featuredImageAlt, caption: previous.featuredImageCaption, credit: previous.featuredImageCredit }) : update;
+                    return { ...previous, featuredImagePath: image.path, featuredImageAlt: image.alt, featuredImageCaption: image.caption, featuredImageCredit: image.credit };
+                })} />
 
-                    <MarkdownEditor
-                        value={formData.contentMarkdown}
+                <div>
+                    <p id="article-content-label" className="mb-2 block font-medium">Article Content</p>
+
+                    <RichTextEditor
+                        ariaLabel="Article content editor"
+                        contentJson={formData.contentJson}
                         onChange={(value) =>
                             setFormData(previous => ({
                                 ...previous,
-                                contentMarkdown: value
+                                contentJson: value
                             }))
                         }
                     />
 
                     <p className="text-gray-500 text-sm mt-2">
-                        You can use Markdown syntax for headings, lists,
-                        links and emphasis.
+                        Share clear, practical experiences. Avoid presenting personal experiences as universal veterinary advice.
                     </p>
                 </div>
+
+                <ArticleReferencesEditor references={formData.references} onChange={references => setFormData(previous => ({ ...previous, references }))} />
 
                 {error && (
                     <div className="bg-red-100 text-red-700 p-3 rounded-lg">
@@ -206,8 +212,8 @@ export default function CreateArticle() {
 
                     <button
                         type="button"
-                        onClick={() => navigate("/author")}
-                        className="px-5 py-2 border rounded-lg"
+                        onClick={() => navigate(administratorMode ? "/admin/articles" : "/author")}
+                        className="min-h-11 border px-5 py-2"
                         disabled={saving}
                     >
                         Cancel
@@ -216,8 +222,8 @@ export default function CreateArticle() {
                     <button
                         type="submit"
                         disabled={saving || loadingCategories || categories.length === 0}
-                        className="px-5 py-2 bg-blue-600 text-white rounded-lg
-                            hover:bg-blue-700 disabled:opacity-50"
+                        className="min-h-11 rounded-lg bg-emerald-700 px-5 py-2 text-white
+                            hover:bg-emerald-800 disabled:opacity-50"
                     >
                         {saving ? "Saving..." : "Save Draft"}
                     </button>

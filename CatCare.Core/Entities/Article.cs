@@ -15,6 +15,14 @@ public class Article
 
     public string Slug { get; set; } = string.Empty;
 
+    public string? ContributorName { get; set; }
+
+    public string? ContributorBackground { get; set; }
+
+    public string? ContributorEmail { get; set; }
+
+    public string? ContributorBio { get; set; }
+
     public ArticleStatus Status { get; set; }
         = ArticleStatus.Draft;
 

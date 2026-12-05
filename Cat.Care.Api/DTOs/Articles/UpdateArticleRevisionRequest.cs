@@ -13,9 +13,36 @@ public class UpdateArticleRevisionRequest
     [StringLength(500, MinimumLength = 10)]
     public string Summary { get; set; } = string.Empty;
 
-    [Required]
-    [MinLength(20)]
-    public string ContentMarkdown { get; set; } = string.Empty;
+    [StringLength(1_000_000)]
+    public string? ContentMarkdown { get; set; }
 
+    [StringLength(1_000_000)]
+    public string? ContentJson { get; set; }
+
+    [StringLength(2048)]
     public string? FeaturedImagePath { get; set; }
+
+    [StringLength(300)]
+    public string? FeaturedImageAlt { get; set; }
+
+    [StringLength(300)]
+    public string? FeaturedImageCaption { get; set; }
+
+    [StringLength(300)]
+    public string? FeaturedImageCredit { get; set; }
+
+    [StringLength(160)]
+    public string? ContributorName { get; set; }
+
+    [StringLength(300)]
+    public string? ContributorBackground { get; set; }
+
+    [EmailAddress]
+    [StringLength(320)]
+    public string? ContributorEmail { get; set; }
+
+    [StringLength(1000)]
+    public string? ContributorBio { get; set; }
+
+    public List<ArticleReferenceRequest>? References { get; set; }
 }

@@ -1,0 +1,38 @@
+[
+  {
+    "name": "Adoption \u0026 Rescue",
+    "slug": "adoption-rescue",
+    "description": "Rescue, adoption, community cats, and TNR.",
+    "articleCount": 0
+  },
+  {
+    "name": "Behaviour \u0026 Enrichment",
+    "slug": "behaviour-enrichment",
+    "description": "Training, socialisation, and mental stimulation.",
+    "articleCount": 0
+  },
+  {
+    "name": "Grooming \u0026 Daily Care",
+    "slug": "grooming-daily-care",
+    "description": "Hygiene, grooming, and litter management.",
+    "articleCount": 1
+  },
+  {
+    "name": "Health \u0026 Veterinary Care",
+    "slug": "health-veterinary-care",
+    "description": "Vaccination, illness, prevention, and sterilisation.",
+    "articleCount": 0
+  },
+  {
+    "name": "Indian Climate \u0026 Environment",
+    "slug": "indian-climate-environment",
+    "description": "Summer, monsoon, and indoor and outdoor safety.",
+    "articleCount": 1
+  },
+  {
+    "name": "Nutrition \u0026 Feeding",
+    "slug": "nutrition-feeding",
+    "description": "Food, hydration, and dietary requirements.",
+    "articleCount": 1
+  }
+]

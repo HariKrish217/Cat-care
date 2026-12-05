@@ -1,6 +1,6 @@
 
-using Cat.Care.Api.DTOs;
 using CatCare.Infrastructure.Identity;
+using Cat.Care.Api.DTOs;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
@@ -20,65 +20,6 @@ public class AuthController : ControllerBase
     {
         _userManager = userManager;
         _signInManager = signInManager;
-    }
-
-
-    [HttpPost("register")]
-    public async Task<IActionResult> Register(RegisterRequest request)
-    {
-        // Create a new user
-        var user = new ApplicationUser
-        {
-            UserName = request.Email,
-            Email = request.Email,
-            DisplayName = request.DisplayName,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        // Create user and hash password
-        var result = await _userManager.CreateAsync(
-            user,
-            request.Password
-        );
-
-        // Return Identity validation errors
-        if (!result.Succeeded)
-        {
-            return BadRequest(new
-            {
-                errors = result.Errors.Select(e => e.Description)
-            });
-        }
-
-        // Assign the Author role
-        var roleResult = await _userManager.AddToRoleAsync(
-            user,
-            "Author"
-        );
-
-        // Roll back user creation if role assignment fails
-        if (!roleResult.Succeeded)
-        {
-            await _userManager.DeleteAsync(user);
-
-            return StatusCode(500, new
-            {
-                message = "Could not assign the Author role."
-            });
-        }
-
-        return StatusCode(201, new
-        {
-            message = "Account created successfully.",
-
-            user = new
-            {
-                user.Id,
-                user.Email,
-                user.DisplayName,
-                role = "Author"
-            }
-        });
     }
 
     [HttpPost("login")]

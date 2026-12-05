@@ -8,6 +8,7 @@ using CatCare.Core.Entities;
 using System.Security.Claims;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Authorization;
+using Cat.Care.Api.Validation;
 
 
 namespace Cat.Care.Api.Controllers;
@@ -26,7 +27,8 @@ public class ArticlesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetPublishedArticles(
         int page = 1,
-        int pageSize = 10)
+        int pageSize = 10,
+        string? category = null)
     {
         if (page < 1 || pageSize < 1 || pageSize > 50)
         {
@@ -40,7 +42,13 @@ public class ArticlesController : ControllerBase
             .AsNoTracking()
             .Where(article =>
                 article.Status == ArticleStatus.Published &&
-                article.PublishedRevisionId != null);
+                article.PublishedRevisionId != null &&
+                _context.ArticleRevisions.Any(revision =>
+                    revision.RevisionId == article.PublishedRevisionId &&
+                    revision.Status == ArticleRevisionStatus.Approved));
+
+        if (!string.IsNullOrWhiteSpace(category))
+            query = query.Where(article => article.Category.Slug == category);
 
         var totalCount = await query.CountAsync();
 
@@ -57,6 +65,7 @@ public class ArticlesController : ControllerBase
                 PublishedAt = article.PublishedAt!.Value,
 
                 CategoryName = article.Category.Name,
+                ContributorName = article.ContributorName,
 
                 Title = _context.ArticleRevisions
                     .Where(revision =>
@@ -69,6 +78,19 @@ public class ArticlesController : ControllerBase
                         revision.RevisionId == article.PublishedRevisionId)
                     .Select(revision => revision.Summary)
                     .FirstOrDefault()!,
+
+                FeaturedImageAlt = _context.ArticleRevisions
+                    .Where(revision => revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.FeaturedImageAlt)
+                    .FirstOrDefault(),
+                FeaturedImageCaption = _context.ArticleRevisions
+                    .Where(revision => revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.FeaturedImageCaption)
+                    .FirstOrDefault(),
+                FeaturedImageCredit = _context.ArticleRevisions
+                    .Where(revision => revision.RevisionId == article.PublishedRevisionId)
+                    .Select(revision => revision.FeaturedImageCredit)
+                    .FirstOrDefault(),
 
                 FeaturedImagePath = _context.ArticleRevisions
                     .Where(revision =>
@@ -94,12 +116,18 @@ public class ArticlesController : ControllerBase
     {
         var categories = await _context.ArticleCategories
             .AsNoTracking()
-            .OrderBy(category => category.Name)
+            .OrderBy(category => category.Slug == "nutrition-feeding" ? 0
+                : category.Slug == "health-veterinary-care" ? 1
+                : category.Slug == "behaviour-enrichment" ? 2
+                : category.Slug == "adoption-rescue" ? 3
+                : category.Slug == "grooming-daily-care" ? 4
+                : category.Slug == "indian-climate-environment" ? 5 : 6)
             .Select(category => new
             {
                 category.CategoryId,
                 category.Name,
-                category.Slug
+                category.Slug,
+                category.Description
             })
             .ToListAsync();
 
@@ -107,11 +135,15 @@ public class ArticlesController : ControllerBase
     }
 
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpPost]
     public async Task<IActionResult> CreateArticle(
         CreateArticleRequest request)
     {
+        if (!ArticleContentValidator.TryValidate(request.ContentJson, request.ContentMarkdown, out var contentError))
+            return BadRequest(new { message = contentError });
+        if (request.FeaturedImagePath is not null && !ImagePathValidator.IsAllowed(request.FeaturedImagePath))
+            return BadRequest(new { message = "Featured images must use an http, https, or uploaded /images/articles/ path." });
         // 1. Get the authenticated user's ID.
         var authorId = User.FindFirstValue(
             ClaimTypes.NameIdentifier);
@@ -133,8 +165,14 @@ public class ArticlesController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+
         // 3. Generate a URL-friendly slug.
         var baseSlug = GenerateSlug(request.Title);
+        if (string.IsNullOrWhiteSpace(baseSlug))
+        {
+            baseSlug = "article";
+        }
         var slug = baseSlug;
         var counter = 1;
 
@@ -144,10 +182,6 @@ public class ArticlesController : ControllerBase
             counter++;
         }
 
-        // 4. Start a database transaction.
-        await using var transaction =
-            await _context.Database.BeginTransactionAsync();
-
         try
         {
             // 5. Create the Article record.
@@ -156,6 +190,10 @@ public class ArticlesController : ControllerBase
                 CategoryId = request.CategoryId,
                 AuthorId = authorId,
                 Slug = slug,
+                ContributorName = request.ContributorName.Trim(),
+                ContributorBackground = request.ContributorBackground?.Trim(),
+                ContributorEmail = request.ContributorEmail?.Trim(),
+                ContributorBio = request.ContributorBio?.Trim(),
                 Status = ArticleStatus.Draft,
                 CreatedAt = DateTime.UtcNow
             };
@@ -172,12 +210,18 @@ public class ArticlesController : ControllerBase
                 RevisionNumber = 1,
                 Title = request.Title.Trim(),
                 Summary = request.Summary.Trim(),
-                ContentMarkdown = request.ContentMarkdown,
+                ContentMarkdown = request.ContentMarkdown ?? string.Empty,
+                ContentJson = request.ContentJson,
+                FeaturedImagePath = request.FeaturedImagePath,
+                FeaturedImageAlt = request.FeaturedImageAlt,
+                FeaturedImageCaption = request.FeaturedImageCaption,
+                FeaturedImageCredit = request.FeaturedImageCredit,
                 Status = ArticleRevisionStatus.Draft,
                 CreatedAt = DateTime.UtcNow
             };
 
             _context.ArticleRevisions.Add(revision);
+            AddReferences(revision, request.References);
 
             await _context.SaveChangesAsync();
 
@@ -214,7 +258,7 @@ public class ArticlesController : ControllerBase
     }
 
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("mine")]
     public async Task<IActionResult> GetMyArticles(
         int page = 1,
@@ -229,19 +273,9 @@ public class ArticlesController : ControllerBase
             });
         }
 
-        // Identify the logged-in author.
-        var authorId = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-
-        if (string.IsNullOrEmpty(authorId))
-        {
-            return Unauthorized();
-        }
-
-        // Retrieve only this author's articles.
+        // Submission intake is administrator-only; list all managed articles.
         var query = _context.Articles
-            .AsNoTracking()
-            .Where(article => article.AuthorId == authorId);
+            .AsNoTracking();
 
         var totalCount = await query.CountAsync();
 
@@ -258,6 +292,8 @@ public class ArticlesController : ControllerBase
                 article.Status,
                 article.CreatedAt,
                 article.PublishedAt,
+                article.ContributorName,
+                article.ContributorEmail,
 
                 LatestRevision = article.Revisions
                     .OrderByDescending(revision => revision.RevisionNumber)
@@ -288,7 +324,9 @@ public class ArticlesController : ControllerBase
 
                 RevisionStatus = article.LatestRevision?.Status.ToString(),
 
-                RevisionNumber = article.LatestRevision?.RevisionNumber
+                RevisionNumber = article.LatestRevision?.RevisionNumber,
+                ContributorName = article.ContributorName,
+                ContributorEmail = article.ContributorEmail
             })
             .ToList();
 
@@ -303,25 +341,15 @@ public class ArticlesController : ControllerBase
         });
     }
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpPost("{id:int}/submit")]
     public async Task<IActionResult> SubmitArticle(int id)
     {
-        // 1. Identify the authenticated author.
-        var authorId = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
-
-        if (string.IsNullOrEmpty(authorId))
-        {
-            return Unauthorized();
-        }
-
-        // 2. Find the article belonging to this author.
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        // Find the managed submission, regardless of the administrator who entered it.
         var article = await _context.Articles
             .Include(a => a.Revisions)
-            .FirstOrDefaultAsync(a =>
-                a.ArticleId == id &&
-                a.AuthorId == authorId);
+            .FirstOrDefaultAsync(a => a.ArticleId == id);
 
         if (article == null)
         {
@@ -362,6 +390,7 @@ public class ArticlesController : ControllerBase
 
         // 6. Save changes.
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -384,7 +413,10 @@ public class ArticlesController : ControllerBase
                 a.Slug == slug &&
                 a.Status == ArticleStatus.Published &&
                 a.PublishedRevisionId != null &&
-                a.PublishedAt != null)
+                a.PublishedAt != null &&
+                _context.ArticleRevisions.Any(revision =>
+                    revision.RevisionId == a.PublishedRevisionId &&
+                    revision.Status == ArticleRevisionStatus.Approved))
             .Select(a => new ArticleDetailDto
             {
                 ArticleId = a.ArticleId,
@@ -407,20 +439,39 @@ public class ArticlesController : ControllerBase
                     .Select(r => r.ContentMarkdown)
                     .FirstOrDefault()!,
 
+                ContentJson = _context.ArticleRevisions
+                    .Where(r => r.RevisionId == a.PublishedRevisionId)
+                    .Select(r => r.ContentJson)
+                    .FirstOrDefault(),
+
                 FeaturedImagePath = _context.ArticleRevisions
                     .Where(r => r.RevisionId == a.PublishedRevisionId)
                     .Select(r => r.FeaturedImagePath)
                     .FirstOrDefault(),
+                FeaturedImageAlt = _context.ArticleRevisions.Where(r => r.RevisionId == a.PublishedRevisionId).Select(r => r.FeaturedImageAlt).FirstOrDefault(),
+                FeaturedImageCaption = _context.ArticleRevisions.Where(r => r.RevisionId == a.PublishedRevisionId).Select(r => r.FeaturedImageCaption).FirstOrDefault(),
+                FeaturedImageCredit = _context.ArticleRevisions.Where(r => r.RevisionId == a.PublishedRevisionId).Select(r => r.FeaturedImageCredit).FirstOrDefault(),
+
+                ContributorName = a.ContributorName,
+                ContributorBackground = a.ContributorBackground,
+                ContributorBio = a.ContributorBio,
+
+                References = _context.ArticleReferences
+                    .Where(reference => reference.RevisionId == a.PublishedRevisionId)
+                    .OrderBy(reference => reference.ReferenceId)
+                    .Select(reference => new ArticleReferenceDto
+                    {
+                        Title = reference.Title,
+                        SourceName = reference.SourceName,
+                        SourceUrl = reference.SourceUrl
+                    }).ToList(),
 
                 RevisionNumber = _context.ArticleRevisions
                     .Where(r => r.RevisionId == a.PublishedRevisionId)
                     .Select(r => r.RevisionNumber)
                     .FirstOrDefault(),
 
-                AuthorName = _context.Users
-                    .Where(u => u.Id == a.AuthorId)
-                    .Select(u => u.DisplayName)
-                    .FirstOrDefault() ?? "Unknown author"
+                AuthorName = a.ContributorName ?? "MewsPaper"
             })
             .FirstOrDefaultAsync();
 
@@ -436,17 +487,14 @@ public class ArticlesController : ControllerBase
     }
 
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpPost("{id:int}/revisions")]
     public async Task<IActionResult> CreateRevision(int id)
     {
-        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var article = await _context.Articles
-            .Include(a => a.Revisions)
-            .FirstOrDefaultAsync(a =>
-                a.ArticleId == id &&
-                a.AuthorId == authorId);
+            .Include(a => a.Revisions).ThenInclude(r => r.References)
+            .FirstOrDefaultAsync(a => a.ArticleId == id);
 
         if (article == null)
         {
@@ -456,12 +504,17 @@ public class ArticlesController : ControllerBase
             });
         }
 
-        if (article.Status != ArticleStatus.Published ||
-            article.PublishedRevisionId == null)
+        var latestRevision = article.Revisions
+            .OrderByDescending(revision => revision.RevisionNumber)
+            .FirstOrDefault();
+        var isRejectedUnpublishedDraft = article.Status == ArticleStatus.Draft &&
+            latestRevision?.Status == ArticleRevisionStatus.Rejected;
+
+        if (article.Status != ArticleStatus.Published && !isRejectedUnpublishedDraft)
         {
             return BadRequest(new
             {
-                message = "Only published articles can have new revisions created through this endpoint."
+                message = "A new revision can only be created for a published article or a rejected draft."
             });
         }
 
@@ -479,24 +532,37 @@ public class ArticlesController : ControllerBase
             });
         }
 
-        var publishedRevision = article.Revisions
-            .First(r => r.RevisionId == article.PublishedRevisionId);
+        var sourceRevision = article.PublishedRevisionId is int publishedRevisionId
+            ? article.Revisions.First(r => r.RevisionId == publishedRevisionId)
+            : article.Revisions.OrderByDescending(r => r.RevisionNumber).First();
 
         var newRevision = new ArticleRevision
         {
             ArticleId = article.ArticleId,
             RevisionNumber = article.Revisions.Max(r => r.RevisionNumber) + 1,
-            Title = publishedRevision.Title,
-            Summary = publishedRevision.Summary,
-            ContentMarkdown = publishedRevision.ContentMarkdown,
-            FeaturedImagePath = publishedRevision.FeaturedImagePath,
+            Title = sourceRevision.Title,
+            Summary = sourceRevision.Summary,
+            ContentMarkdown = sourceRevision.ContentMarkdown,
+            ContentJson = sourceRevision.ContentJson,
+            FeaturedImagePath = sourceRevision.FeaturedImagePath,
+            FeaturedImageAlt = sourceRevision.FeaturedImageAlt,
+            FeaturedImageCaption = sourceRevision.FeaturedImageCaption,
+            FeaturedImageCredit = sourceRevision.FeaturedImageCredit,
             Status = ArticleRevisionStatus.Draft,
             CreatedAt = DateTime.UtcNow
         };
 
         _context.ArticleRevisions.Add(newRevision);
+        _context.ArticleReferences.AddRange(sourceRevision.References.Select(reference => new ArticleReference
+        {
+            Revision = newRevision,
+            Title = reference.Title,
+            SourceName = reference.SourceName,
+            SourceUrl = reference.SourceUrl
+        }));
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return CreatedAtAction(
             nameof(GetArticleBySlug),
@@ -512,21 +578,24 @@ public class ArticlesController : ControllerBase
     }
 
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpPut("{articleId:int}/revisions/{revisionId:int}")]
     public async Task<IActionResult> UpdateRevision(
         int articleId,
         int revisionId,
         UpdateArticleRevisionRequest request)
     {
-        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
+        if (!ArticleContentValidator.TryValidate(request.ContentJson, request.ContentMarkdown, out var contentError))
+            return BadRequest(new { message = contentError });
+        if (request.FeaturedImagePath is not null && !ImagePathValidator.IsAllowed(request.FeaturedImagePath))
+            return BadRequest(new { message = "Featured images must use an http, https, or uploaded /images/articles/ path." });
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .Include(r => r.Article)
+            .Include(r => r.References)
             .FirstOrDefaultAsync(r =>
                 r.RevisionId == revisionId &&
-                r.ArticleId == articleId &&
-                r.Article.AuthorId == authorId);
+                r.ArticleId == articleId);
 
         if (revision == null)
         {
@@ -547,10 +616,34 @@ public class ArticlesController : ControllerBase
 
         revision.Title = request.Title;
         revision.Summary = request.Summary;
-        revision.ContentMarkdown = request.ContentMarkdown;
+        if (request.ContentJson is not null)
+            revision.ContentJson = request.ContentJson;
+        else
+        {
+            revision.ContentMarkdown = request.ContentMarkdown ?? string.Empty;
+            revision.ContentJson = null;
+        }
         revision.FeaturedImagePath = request.FeaturedImagePath;
+        revision.FeaturedImageAlt = request.FeaturedImageAlt;
+        revision.FeaturedImageCaption = request.FeaturedImageCaption;
+        revision.FeaturedImageCredit = request.FeaturedImageCredit;
+        if (!string.IsNullOrWhiteSpace(request.ContributorName))
+            revision.Article.ContributorName = request.ContributorName.Trim();
+        if (request.ContributorBackground is not null)
+            revision.Article.ContributorBackground = string.IsNullOrWhiteSpace(request.ContributorBackground) ? null : request.ContributorBackground.Trim();
+        if (request.ContributorEmail is not null)
+            revision.Article.ContributorEmail = string.IsNullOrWhiteSpace(request.ContributorEmail) ? null : request.ContributorEmail.Trim();
+        if (request.ContributorBio is not null)
+            revision.Article.ContributorBio = string.IsNullOrWhiteSpace(request.ContributorBio) ? null : request.ContributorBio.Trim();
+
+        if (request.References is not null)
+        {
+            _context.ArticleReferences.RemoveRange(revision.References);
+            AddReferences(revision, request.References);
+        }
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -562,20 +655,17 @@ public class ArticlesController : ControllerBase
         });
     }
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("{articleId:int}/revisions/{revisionId:int}")]
     public async Task<IActionResult> GetRevision(
         int articleId,
         int revisionId)
     {
-        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
         var revision = await _context.ArticleRevisions
             .AsNoTracking()
             .Where(r =>
                 r.RevisionId == revisionId &&
-                r.ArticleId == articleId &&
-                r.Article.AuthorId == authorId)
+                r.ArticleId == articleId)
             .Select(r => new ArticleRevisionDetailDto
             {
                 RevisionId = r.RevisionId,
@@ -584,9 +674,23 @@ public class ArticlesController : ControllerBase
                 Title = r.Title,
                 Summary = r.Summary,
                 ContentMarkdown = r.ContentMarkdown,
+                ContentJson = r.ContentJson,
                 FeaturedImagePath = r.FeaturedImagePath,
+                FeaturedImageAlt = r.FeaturedImageAlt,
+                FeaturedImageCaption = r.FeaturedImageCaption,
+                FeaturedImageCredit = r.FeaturedImageCredit,
                 Status = r.Status.ToString(),
-                CreatedAt = r.CreatedAt
+                CreatedAt = r.CreatedAt,
+                ContributorName = r.Article.ContributorName,
+                ContributorBackground = r.Article.ContributorBackground,
+                ContributorEmail = r.Article.ContributorEmail,
+                ContributorBio = r.Article.ContributorBio,
+                References = r.References.Select(reference => new ArticleReferenceDto
+                {
+                    Title = reference.Title,
+                    SourceName = reference.SourceName,
+                    SourceUrl = reference.SourceUrl
+                }).ToList()
             })
             .FirstOrDefaultAsync();
 
@@ -601,19 +705,16 @@ public class ArticlesController : ControllerBase
         return Ok(revision);
     }
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("{articleId:int}/revisions/{revisionId:int}/reviews")]
     public async Task<IActionResult> GetRevisionReviews(
         int articleId,
         int revisionId)
     {
-        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
         var revisionExists = await _context.ArticleRevisions
             .AnyAsync(r =>
                 r.RevisionId == revisionId &&
-                r.ArticleId == articleId &&
-                r.Article.AuthorId == authorId);
+                r.ArticleId == articleId);
 
         if (!revisionExists)
         {
@@ -630,6 +731,7 @@ public class ArticlesController : ControllerBase
             .Select(r => new ArticleReviewDto
             {
                 ReviewId = r.ReviewId,
+                RevisionId = r.RevisionId,
                 ReviewerName = _context.Users
                     .Where(u => u.Id == r.ReviewerId)
                     .Select(u => u.DisplayName)
@@ -649,16 +751,12 @@ public class ArticlesController : ControllerBase
     }
 
 
-    [Authorize(Roles = "Author")]
+    [Authorize(Roles = "Administrator")]
     [HttpGet("{articleId:int}/revisions")]
     public async Task<IActionResult> GetRevisionHistory(int articleId)
     {
-        var authorId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-
         var articleExists = await _context.Articles
-            .AnyAsync(a =>
-                a.ArticleId == articleId &&
-                a.AuthorId == authorId);
+            .AnyAsync(a => a.ArticleId == articleId);
 
         if (!articleExists)
         {
@@ -670,9 +768,7 @@ public class ArticlesController : ControllerBase
 
         var revisions = await _context.ArticleRevisions
             .AsNoTracking()
-            .Where(r =>
-                r.ArticleId == articleId &&
-                r.Article.AuthorId == authorId)
+            .Where(r => r.ArticleId == articleId)
             .OrderByDescending(r => r.RevisionNumber)
             .Select(r => new ArticleRevisionHistoryDto
             {
@@ -696,6 +792,17 @@ public class ArticlesController : ControllerBase
             totalRevisions = revisions.Count,
             revisions
         });
+    }
+
+    private void AddReferences(ArticleRevision revision, IEnumerable<ArticleReferenceRequest> references)
+    {
+        _context.ArticleReferences.AddRange(references.Select(reference => new ArticleReference
+        {
+            Revision = revision,
+            Title = reference.Title.Trim(),
+            SourceName = reference.SourceName?.Trim(),
+            SourceUrl = reference.SourceUrl.Trim()
+        }));
     }
 
 

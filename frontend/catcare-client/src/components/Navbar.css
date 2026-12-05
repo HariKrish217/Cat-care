@@ -1,57 +1,16 @@
-﻿
-.navbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    padding: 18px 7%;
-    background-color: #ffffff;
-    border-bottom: 1px solid #eeeeee;
-}
-
-.navbar-brand {
-    font-size: 25px;
-    font-weight: 700;
-    color: #263b32;
-    text-decoration: none;
-}
-
-.navbar-links {
-    display: flex;
-    align-items: center;
-    gap: 24px;
-}
-
-    .navbar-links a {
-        text-decoration: none;
-        color: #444444;
-        font-size: 15px;
-    }
-
-        .navbar-links a:hover {
-            color: #23845b;
-        }
-
-.navbar-user {
-    color: #555555;
-    font-size: 14px;
-}
-
-.navbar-links button {
-    background-color: #263b32;
-    color: white;
-    border: none;
-    padding: 9px 16px;
-    border-radius: 6px;
-    cursor: pointer;
-}
-
-    .navbar-links button:hover {
-        background-color: #385a49;
-    }
-
-.register-link {
-    background-color: #263b32;
-    color: white !important;
-    padding: 10px 16px;
-    border-radius: 6px;
-}
+.navbar-shell { transition: background-color .15s ease, border-color .15s ease; }
+.navbar-link { min-height: 44px; display: inline-flex; align-items: center; color: #334155; text-decoration: none; }
+.navbar-link:hover, .navbar-mobile-link:hover { color: #047857; }
+.navbar-mobile-link { display: flex; min-height: 48px; align-items: center; border-radius: .5rem; padding: .5rem .75rem; color: #334155; text-decoration: none; }
+.theme-toggle-button { display: inline-flex; width: 44px; height: 44px; min-height: 44px; flex: 0 0 44px; align-items: center; justify-content: center; border: 1px solid #d1d5db; border-radius: 50%; background: transparent; color: #065f46; padding: 0; font-size: 1.15rem; }
+.theme-toggle-button:hover { background: #ecfdf5; }
+.mobile-theme-toggle { align-self: flex-start; margin: .25rem .75rem; }
+.register-link { background: #065f46; }
+.register-link:hover { background: #064e3b; color: white; }
+:root[data-theme="dark"] .navbar-shell, :root[data-theme="dark"] .navbar-mobile-menu { background-color: #111827; border-color: #334155; }
+:root[data-theme="dark"] .navbar-brand, :root[data-theme="dark"] .navbar-link, :root[data-theme="dark"] .navbar-mobile-link { color: #e2e8f0; }
+:root[data-theme="dark"] .navbar-link:hover, :root[data-theme="dark"] .navbar-mobile-link:hover { color: #6ee7b7; }
+:root[data-theme="dark"] .navbar-user { color: #cbd5e1; }
+:root[data-theme="dark"] .navbar-menu-toggle { background-color: #1e293b; border-color: #475569; color: #f1f5f9; }
+:root[data-theme="dark"] .theme-toggle-button { border-color: #475569; color: #a7f3d0; }
+:root[data-theme="dark"] .theme-toggle-button:hover { background: #064e3b; }

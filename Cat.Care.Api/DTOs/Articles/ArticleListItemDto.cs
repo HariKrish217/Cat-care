@@ -12,6 +12,11 @@ public class ArticleListItemDto
     public string Slug { get; set; } = string.Empty;
 
     public string? FeaturedImagePath { get; set; }
+    public string? FeaturedImageAlt { get; set; }
+    public string? FeaturedImageCaption { get; set; }
+    public string? FeaturedImageCredit { get; set; }
+
+    public string? ContributorName { get; set; }
 
     public string CategoryName { get; set; } = string.Empty;
 

@@ -43,7 +43,8 @@ public class AdminReviewsController : ControllerBase
                     .Where(user =>
                         user.Id == revision.Article.AuthorId)
                     .Select(user => user.DisplayName)
-                    .FirstOrDefault() ?? "Unknown author",
+                    .FirstOrDefault() ?? "Unknown editor",
+                ContributorName = revision.Article.ContributorName,
 
                 SubmittedAt = revision.SubmittedAt,
                 RevisionNumber = revision.RevisionNumber
@@ -55,6 +56,46 @@ public class AdminReviewsController : ControllerBase
             totalCount = pendingReviews.Count,
             reviews = pendingReviews
         });
+    }
+
+    [HttpGet("{revisionId:int}")]
+    public async Task<IActionResult> GetReviewRevision(int revisionId)
+    {
+        var revision = await _context.ArticleRevisions
+            .AsNoTracking()
+            .Where(item => item.RevisionId == revisionId)
+            .Select(item => new
+            {
+                item.RevisionId,
+                item.ArticleId,
+                item.RevisionNumber,
+                item.Title,
+                item.Summary,
+                item.ContentMarkdown,
+                item.ContentJson,
+                item.FeaturedImagePath,
+                Status = item.Status.ToString(),
+                item.SubmittedAt,
+                Slug = item.Article.Slug,
+                CategoryName = item.Article.Category.Name,
+                AuthorName = _context.Users
+                    .Where(user => user.Id == item.Article.AuthorId)
+                    .Select(user => user.DisplayName)
+                    .FirstOrDefault() ?? "Unknown editor",
+                ContributorName = item.Article.ContributorName,
+                ContributorBackground = item.Article.ContributorBackground,
+                ContributorEmail = item.Article.ContributorEmail,
+                ContributorBio = item.Article.ContributorBio,
+                References = item.References.Select(reference => new ArticleReferenceDto
+                {
+                    Title = reference.Title,
+                    SourceName = reference.SourceName,
+                    SourceUrl = reference.SourceUrl
+                }).ToList()
+            })
+            .FirstOrDefaultAsync();
+
+        return revision is null ? NotFound() : Ok(revision);
     }
 
 
@@ -70,7 +111,7 @@ public class AdminReviewsController : ControllerBase
             return Unauthorized();
 
         await using var transaction =
-            await _context.Database.BeginTransactionAsync();
+            await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
         try
         {
@@ -160,6 +201,7 @@ public class AdminReviewsController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .FirstOrDefaultAsync(r =>
                 r.RevisionId == revisionId);
@@ -190,6 +232,7 @@ public class AdminReviewsController : ControllerBase
         _context.ArticleReviews.Add(review);
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
@@ -219,6 +262,7 @@ public class AdminReviewsController : ControllerBase
             });
         }
 
+        await using var transaction = await _context.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var revision = await _context.ArticleRevisions
             .FirstOrDefaultAsync(r =>
                 r.RevisionId == revisionId);
@@ -249,6 +293,7 @@ public class AdminReviewsController : ControllerBase
         _context.ArticleReviews.Add(review);
 
         await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return Ok(new
         {
