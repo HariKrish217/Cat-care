@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/generate-discovery-files.mjs --validate",
     "build": "vite build",
+    "postbuild": "node scripts/generate-discovery-files.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest run"
