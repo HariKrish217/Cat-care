@@ -61,7 +61,7 @@ if (-not (Test-Path -LiteralPath $expectedMigrationsPath -PathType Container)) {
 }
 $expectedMigrations = @(
     Get-ChildItem -LiteralPath $expectedMigrationsPath -Filter '*.cs' |
-        Where-Object { $_.Name -notmatch '\.(Designer|Snapshot)\.cs$' } |
+        Where-Object { $_.Name -notmatch '\.Designer\.cs$|ModelSnapshot\.cs$' } |
         ForEach-Object { $_.BaseName } |
         Sort-Object
 )
