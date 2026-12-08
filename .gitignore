@@ -364,3 +364,6 @@ FodyWeavers.xsd
 
 # Local .NET CLI cache and telemetry
 .dotnet-cli/
+
+# SQL Server database handover backups
+*.bacpac
