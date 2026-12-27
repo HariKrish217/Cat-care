@@ -1,4 +1,7 @@
 .navbar-shell { transition: background-color .15s ease, border-color .15s ease; }
+.navbar-brand { display: inline-flex; align-items: center; gap: .5rem; height: 4.75rem; overflow: hidden; }
+.navbar-logo { display: block; width: 10.5rem; height: 10.5rem; max-width: none; transform: translateY(-2.65rem); object-fit: contain; }
+.navbar-admin-label { color: #64748b; font-size: .875rem; font-weight: 500; }
 .navbar-link { min-height: 44px; display: inline-flex; align-items: center; color: #334155; text-decoration: none; }
 .navbar-link:hover, .navbar-mobile-link:hover { color: #047857; }
 .navbar-mobile-link { display: flex; min-height: 48px; align-items: center; border-radius: .5rem; padding: .5rem .75rem; color: #334155; text-decoration: none; }
@@ -8,7 +11,8 @@
 .register-link { background: #065f46; }
 .register-link:hover { background: #064e3b; color: white; }
 :root[data-theme="dark"] .navbar-shell, :root[data-theme="dark"] .navbar-mobile-menu { background-color: #111827; border-color: #334155; }
-:root[data-theme="dark"] .navbar-brand, :root[data-theme="dark"] .navbar-link, :root[data-theme="dark"] .navbar-mobile-link { color: #e2e8f0; }
+:root[data-theme="dark"] .navbar-link, :root[data-theme="dark"] .navbar-mobile-link { color: #e2e8f0; }
+:root[data-theme="dark"] .navbar-admin-label { color: #cbd5e1; }
 :root[data-theme="dark"] .navbar-link:hover, :root[data-theme="dark"] .navbar-mobile-link:hover { color: #6ee7b7; }
 :root[data-theme="dark"] .navbar-user { color: #cbd5e1; }
 :root[data-theme="dark"] .navbar-menu-toggle { background-color: #1e293b; border-color: #475569; color: #f1f5f9; }

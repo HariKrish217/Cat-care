@@ -31,7 +31,9 @@ function Navbar() {
     return (
         <header className="navbar-shell relative z-30 border-b border-slate-200 bg-white" onKeyDown={event => { if (event.key === "Escape") setMenuOpen(false); }}>
             <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-                <Link to="/" className="navbar-brand shrink-0 text-2xl font-bold text-emerald-950" onClick={() => setMenuOpen(false)}>MewsPaper</Link>
+                <Link to="/" className="navbar-brand shrink-0" onClick={() => setMenuOpen(false)} aria-label="MewsPaper home">
+                    <img className="navbar-logo" src="/mewspaper-logo.png" alt="MewsPaper" />
+                </Link>
                 <nav aria-label="Primary navigation" className="hidden items-center gap-5 md:flex">
                     <Link className="navbar-link" to="/">Home</Link>
                     <Link className="navbar-link" to="/articles">Articles</Link>
