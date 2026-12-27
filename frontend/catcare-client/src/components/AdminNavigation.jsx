@@ -37,7 +37,7 @@ export default function AdminNavigation() {
     return <header className="navbar-shell relative z-30 border-b border-slate-200 bg-white">
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
             <Link to="/" className="navbar-brand shrink-0" aria-label="MewsPaper home">
-                <img className="navbar-logo" src="/mewspaper-logo.png" alt="MewsPaper" />
+                <img className="navbar-logo" src="/mewspaper-logo-cropped.png" alt="MewsPaper" />
                 <span className="navbar-admin-label">Admin</span>
             </Link>
             {user?.roles?.includes("Administrator") && <>

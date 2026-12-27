@@ -54,6 +54,9 @@ function App() {
                 <Route path="*" element={<NotFound />} />
             </Routes>
             {!isAdminRoute && <footer className="border-t border-slate-200 px-5 py-8 text-center text-sm text-slate-600"><p className="font-semibold text-slate-900">MewsPaper</p><p>A better world for every cat.</p><p className="mt-3"><a className="mr-4 hover:underline" href="/about">About</a><a className="mr-4 hover:underline" href="/contact">Contact</a><a className="hover:underline" href="/write-with-us">Write with us</a></p></footer>}
+            <a className="site-corner-logo" href="/" aria-label="MewsPaper home">
+                <img src="/mewspaper-logo-cropped.png" alt="" />
+            </a>
         </>
     );
 }
